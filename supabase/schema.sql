@@ -1,0 +1,535 @@
+-- =====================================================================
+-- Mr. & Ms. SCS 2026 : AZURE & AUREATE — Judges' Tabulation System
+-- Run this whole file once in the Supabase SQL Editor (same project as
+-- the Princess Mood Checker). All objects are prefixed `scs_pageant_`
+-- so they never collide with your existing tables.
+--
+-- Security model: RLS is enabled with NO policies, so the public anon key
+-- cannot read or write any table directly. Everything goes through
+-- SECURITY DEFINER functions that validate a session token obtained by
+-- signing in with the admin passcode or a judge access key.
+-- =====================================================================
+
+create extension if not exists pgcrypto with schema extensions;
+
+-- ---------- Tables ----------------------------------------------------
+create table if not exists public.scs_pageant_settings (
+  key   text primary key,
+  value text not null
+);
+
+create table if not exists public.scs_pageant_candidates (
+  id                   uuid primary key default gen_random_uuid(),
+  number               int  not null unique,
+  name                 text not null,
+  gender               text not null check (gender in ('Mr','Ms')),
+  program              text,
+  year_level           text,
+  is_finalist          boolean not null default false,
+  people_choice_votes  int not null default 0,
+  faculty_choice_votes int not null default 0,
+  created_at           timestamptz not null default now()
+);
+
+create table if not exists public.scs_pageant_judges (
+  id         uuid primary key default gen_random_uuid(),
+  name       text not null,
+  access_key text not null unique,
+  is_active  boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+-- Photos: small cropped JPEG data-URLs (set by the admin). Kept out of the polled snapshots;
+-- clients fetch them with scs_pageant_get_photos and refetch only when photo_ver changes.
+alter table public.scs_pageant_candidates add column if not exists photo     text;
+alter table public.scs_pageant_candidates add column if not exists photo_ver int not null default 0;
+alter table public.scs_pageant_judges     add column if not exists photo     text;
+alter table public.scs_pageant_judges     add column if not exists photo_ver int not null default 0;
+
+create table if not exists public.scs_pageant_scores (
+  id           uuid primary key default gen_random_uuid(),
+  judge_id     uuid not null references public.scs_pageant_judges(id)    on delete cascade,
+  candidate_id uuid not null references public.scs_pageant_candidates(id) on delete cascade,
+  segment      text not null,
+  criterion    text not null,
+  score        numeric(4,2) not null check (score >= 0 and score <= 10),
+  updated_at   timestamptz not null default now(),
+  unique (judge_id, candidate_id, segment, criterion)
+);
+
+create table if not exists public.scs_pageant_submissions (
+  judge_id     uuid not null references public.scs_pageant_judges(id) on delete cascade,
+  round        text not null check (round in ('round1','round2','photogenic')),
+  submitted_at timestamptz not null default now(),
+  primary key (judge_id, round)
+);
+
+create table if not exists public.scs_pageant_sessions (
+  token      text primary key,
+  role       text not null check (role in ('admin','judge')),
+  judge_id   uuid references public.scs_pageant_judges(id) on delete cascade,
+  expires_at timestamptz not null
+);
+
+-- ---------- Lock the tables down -------------------------------------
+alter table public.scs_pageant_settings    enable row level security;
+alter table public.scs_pageant_candidates  enable row level security;
+alter table public.scs_pageant_judges      enable row level security;
+alter table public.scs_pageant_scores      enable row level security;
+alter table public.scs_pageant_submissions enable row level security;
+alter table public.scs_pageant_sessions    enable row level security;
+
+revoke all on table public.scs_pageant_settings    from anon, authenticated;
+revoke all on table public.scs_pageant_candidates  from anon, authenticated;
+revoke all on table public.scs_pageant_judges      from anon, authenticated;
+revoke all on table public.scs_pageant_scores      from anon, authenticated;
+revoke all on table public.scs_pageant_submissions from anon, authenticated;
+revoke all on table public.scs_pageant_sessions    from anon, authenticated;
+
+-- ---------- Seed settings --------------------------------------------
+insert into public.scs_pageant_settings (key, value) values
+  ('round1_open',        'false'),
+  ('round2_open',        'false'),
+  ('photogenic_open',    'false'),
+  ('passcode_is_default','true')
+on conflict (key) do nothing;
+
+-- DEFAULT ADMIN PASSCODE: ChangeMe-2026   (change it in Settings after first login!)
+insert into public.scs_pageant_settings (key, value)
+values ('admin_passcode_hash', extensions.crypt('ChangeMe-2026', extensions.gen_salt('bf')))
+on conflict (key) do nothing;
+
+-- ---------- Internal helpers -----------------------------------------
+create or replace function public.scs_pageant_require_admin(p_token text)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not exists (
+    select 1 from scs_pageant_sessions
+    where token = p_token and role = 'admin' and expires_at > now()
+  ) then
+    raise exception 'Session expired. Please sign in again.' using errcode = '28000';
+  end if;
+end $$;
+
+create or replace function public.scs_pageant_require_judge(p_token text)
+returns uuid language plpgsql security definer set search_path = public, extensions as $$
+declare v_id uuid;
+begin
+  select s.judge_id into v_id
+  from scs_pageant_sessions s
+  join scs_pageant_judges j on j.id = s.judge_id
+  where s.token = p_token and s.role = 'judge' and s.expires_at > now() and j.is_active;
+  if v_id is null then
+    raise exception 'Session expired. Please sign in again.' using errcode = '28000';
+  end if;
+  return v_id;
+end $$;
+
+create or replace function public.scs_pageant_new_token()
+returns text language sql security definer set search_path = public, extensions as $$
+  select encode(extensions.gen_random_bytes(32), 'hex')
+$$;
+
+create or replace function public.scs_pageant_gen_key()
+returns text language plpgsql security definer set search_path = public, extensions as $$
+declare
+  chars text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; -- 32 chars, no 0/O/1/I
+  k text := '';
+  i int;
+begin
+  for i in 1..8 loop
+    k := k || substr(chars, 1 + (get_byte(extensions.gen_random_bytes(1), 0) % 32), 1);
+  end loop;
+  return 'SCS-' || substr(k, 1, 4) || '-' || substr(k, 5, 4);
+end $$;
+
+create or replace function public.scs_pageant_valid_criterion(p_seg text, p_crit text)
+returns boolean language sql immutable as $$
+  select exists (
+    select 1 from (values
+      ('production','stage_presence'), ('production','execution'),
+      ('production','teamwork'),       ('production','creativity'),
+      ('casual','style'),              ('casual','confidence'),
+      ('casual','personality'),        ('casual','stage_presence'),
+      ('formal','professionalism'),    ('formal','poise'),
+      ('formal','confidence'),         ('formal','polish_fit'),
+      ('formal','overall_impact'),
+      ('qa','intelligence'),           ('qa','content'),
+      ('qa','delivery'),               ('qa','communication'),
+      ('posture','posture_elegance'),
+      ('photogenic','photogenic')
+    ) v(s, c) where s = p_seg and c = p_crit
+  )
+$$;
+
+create or replace function public.scs_pageant_settings_json()
+returns jsonb language sql security definer set search_path = public, extensions as $$
+  select coalesce(jsonb_object_agg(key, value), '{}'::jsonb)
+  from scs_pageant_settings where key <> 'admin_passcode_hash'
+$$;
+
+revoke all on function public.scs_pageant_require_admin(text)  from public, anon, authenticated;
+revoke all on function public.scs_pageant_require_judge(text)  from public, anon, authenticated;
+revoke all on function public.scs_pageant_new_token()          from public, anon, authenticated;
+revoke all on function public.scs_pageant_gen_key()            from public, anon, authenticated;
+revoke all on function public.scs_pageant_settings_json()      from public, anon, authenticated;
+
+-- ---------- Auth ------------------------------------------------------
+create or replace function public.scs_pageant_login_admin(p_passcode text)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare v_hash text; v_token text;
+begin
+  select value into v_hash from scs_pageant_settings where key = 'admin_passcode_hash';
+  if v_hash is null or extensions.crypt(coalesce(p_passcode,''), v_hash) <> v_hash then
+    perform pg_sleep(1);  -- slow down guessing
+    raise exception 'Incorrect admin passcode.';
+  end if;
+  delete from scs_pageant_sessions where expires_at < now();
+  v_token := scs_pageant_new_token();
+  insert into scs_pageant_sessions (token, role, expires_at)
+  values (v_token, 'admin', now() + interval '12 hours');
+  return jsonb_build_object('token', v_token, 'role', 'admin');
+end $$;
+
+create or replace function public.scs_pageant_login_judge(p_key text)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare v_judge scs_pageant_judges; v_token text;
+begin
+  select * into v_judge from scs_pageant_judges
+  where access_key = upper(trim(coalesce(p_key,''))) and is_active;
+  if v_judge.id is null then
+    perform pg_sleep(1);
+    raise exception 'Invalid or inactive access key.';
+  end if;
+  delete from scs_pageant_sessions where expires_at < now();
+  v_token := scs_pageant_new_token();
+  insert into scs_pageant_sessions (token, role, judge_id, expires_at)
+  values (v_token, 'judge', v_judge.id, now() + interval '12 hours');
+  return jsonb_build_object('token', v_token, 'role', 'judge',
+                            'judge', jsonb_build_object('id', v_judge.id, 'name', v_judge.name));
+end $$;
+
+create or replace function public.scs_pageant_logout(p_token text)
+returns void language sql security definer set search_path = public, extensions as $$
+  delete from scs_pageant_sessions where token = p_token
+$$;
+
+-- ---------- Judge API -------------------------------------------------
+create or replace function public.scs_pageant_judge_snapshot(p_token text)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare v_judge uuid;
+begin
+  v_judge := scs_pageant_require_judge(p_token);
+  return jsonb_build_object(
+    'judge', (select jsonb_build_object('id', id, 'name', name, 'photo_ver', photo_ver) from scs_pageant_judges where id = v_judge),
+    'settings', scs_pageant_settings_json(),
+    'candidates', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', c.id, 'number', c.number, 'name', c.name, 'gender', c.gender,
+        'program', c.program, 'year_level', c.year_level, 'is_finalist', c.is_finalist,
+        'photo_ver', c.photo_ver
+      ) order by c.number) from scs_pageant_candidates c), '[]'::jsonb),
+    'scores', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'candidate_id', s.candidate_id, 'segment', s.segment,
+        'criterion', s.criterion, 'score', s.score))
+      from scs_pageant_scores s where s.judge_id = v_judge), '[]'::jsonb),
+    'submissions', coalesce((
+      select jsonb_agg(jsonb_build_object('round', round, 'submitted_at', submitted_at))
+      from scs_pageant_submissions where judge_id = v_judge), '[]'::jsonb)
+  );
+end $$;
+
+create or replace function public.scs_pageant_save_scores(p_token text, p_rows jsonb)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare
+  v_judge uuid; r jsonb; v_seg text; v_crit text; v_round text; v_cand uuid;
+  v_score numeric; v_n int := 0;
+begin
+  v_judge := scs_pageant_require_judge(p_token);
+  for r in select value from jsonb_array_elements(p_rows) loop
+    v_seg  := r->>'segment';
+    v_crit := r->>'criterion';
+    v_cand := (r->>'candidate_id')::uuid;
+
+    if not scs_pageant_valid_criterion(v_seg, v_crit) then
+      raise exception 'Unknown criterion % / %', v_seg, v_crit;
+    end if;
+
+    v_round := case
+      when v_seg in ('production','casual','formal') then 'round1'
+      when v_seg in ('qa','posture') then 'round2'
+      else 'photogenic' end;
+
+    if coalesce((select value from scs_pageant_settings where key = v_round || '_open'), 'false') <> 'true' then
+      raise exception 'This round is currently closed by the admin.';
+    end if;
+    if exists (select 1 from scs_pageant_submissions where judge_id = v_judge and round = v_round) then
+      raise exception 'You already submitted this round. Ask the admin to reopen it.';
+    end if;
+    if v_round = 'round2' and not exists (select 1 from scs_pageant_candidates where id = v_cand and is_finalist) then
+      raise exception 'Only finalists can be scored in Round 2.';
+    end if;
+    if not exists (select 1 from scs_pageant_candidates where id = v_cand) then
+      raise exception 'Unknown candidate.';
+    end if;
+
+    if r->'score' is null or jsonb_typeof(r->'score') = 'null' then
+      delete from scs_pageant_scores
+      where judge_id = v_judge and candidate_id = v_cand and segment = v_seg and criterion = v_crit;
+    else
+      v_score := (r->>'score')::numeric;
+      if v_score < 0 or v_score > 10 then
+        raise exception 'Scores must be between 0 and 10.';
+      end if;
+      insert into scs_pageant_scores (judge_id, candidate_id, segment, criterion, score, updated_at)
+      values (v_judge, v_cand, v_seg, v_crit, v_score, now())
+      on conflict (judge_id, candidate_id, segment, criterion)
+      do update set score = excluded.score, updated_at = now();
+    end if;
+    v_n := v_n + 1;
+  end loop;
+  return jsonb_build_object('saved', v_n);
+end $$;
+
+create or replace function public.scs_pageant_submit_round(p_token text, p_round text)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare
+  v_judge uuid; v_segs text[]; v_per int; v_cands int; v_need int; v_have int;
+begin
+  v_judge := scs_pageant_require_judge(p_token);
+  if p_round = 'round1' then
+    v_segs := array['production','casual','formal']; v_per := 13;
+    select count(*) into v_cands from scs_pageant_candidates;
+  elsif p_round = 'round2' then
+    v_segs := array['qa','posture']; v_per := 5;
+    select count(*) into v_cands from scs_pageant_candidates where is_finalist;
+  elsif p_round = 'photogenic' then
+    v_segs := array['photogenic']; v_per := 1;
+    select count(*) into v_cands from scs_pageant_candidates;
+  else
+    raise exception 'Unknown round.';
+  end if;
+
+  if coalesce((select value from scs_pageant_settings where key = p_round || '_open'), 'false') <> 'true' then
+    raise exception 'This round is currently closed by the admin.';
+  end if;
+  if v_cands = 0 then raise exception 'There are no candidates to score for this round.'; end if;
+
+  v_need := v_per * v_cands;
+  select count(*) into v_have
+  from scs_pageant_scores s
+  join scs_pageant_candidates c on c.id = s.candidate_id
+  where s.judge_id = v_judge and s.segment = any(v_segs)
+    and (p_round <> 'round2' or c.is_finalist);
+
+  if v_have < v_need then
+    raise exception 'Incomplete: % of % scores entered. Complete every criterion before submitting.', v_have, v_need;
+  end if;
+
+  insert into scs_pageant_submissions (judge_id, round) values (v_judge, p_round)
+  on conflict do nothing;
+  return jsonb_build_object('submitted', true);
+end $$;
+
+-- ---------- Admin API -------------------------------------------------
+create or replace function public.scs_pageant_admin_snapshot(p_token text)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform scs_pageant_require_admin(p_token);
+  return jsonb_build_object(
+    'settings', scs_pageant_settings_json(),
+    'candidates', coalesce((select jsonb_agg((to_jsonb(c) - 'photo') order by c.number) from scs_pageant_candidates c), '[]'::jsonb),
+    'judges', coalesce((select jsonb_agg((to_jsonb(j) - 'photo') order by j.created_at) from scs_pageant_judges j), '[]'::jsonb),
+    'scores', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'judge_id', s.judge_id, 'candidate_id', s.candidate_id,
+        'segment', s.segment, 'criterion', s.criterion, 'score', s.score))
+      from scs_pageant_scores s), '[]'::jsonb),
+    'submissions', coalesce((
+      select jsonb_agg(jsonb_build_object('judge_id', judge_id, 'round', round, 'submitted_at', submitted_at))
+      from scs_pageant_submissions), '[]'::jsonb),
+    'server_time', now()
+  );
+end $$;
+
+create or replace function public.scs_pageant_admin_save_candidate(p_token text, p jsonb)
+returns uuid language plpgsql security definer set search_path = public, extensions as $$
+declare v_id uuid;
+begin
+  perform scs_pageant_require_admin(p_token);
+  if nullif(p->>'id','') is null then
+    insert into scs_pageant_candidates (number, name, gender, program, year_level)
+    values ((p->>'number')::int, trim(p->>'name'), p->>'gender',
+            nullif(trim(p->>'program'),''), nullif(trim(p->>'year_level'),''))
+    returning id into v_id;
+  else
+    v_id := (p->>'id')::uuid;
+    update scs_pageant_candidates set
+      number = (p->>'number')::int, name = trim(p->>'name'), gender = p->>'gender',
+      program = nullif(trim(p->>'program'),''), year_level = nullif(trim(p->>'year_level'),'')
+    where id = v_id;
+  end if;
+  return v_id;
+end $$;
+
+create or replace function public.scs_pageant_admin_delete_candidate(p_token text, p_id uuid)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform scs_pageant_require_admin(p_token);
+  delete from scs_pageant_candidates where id = p_id;
+end $$;
+
+create or replace function public.scs_pageant_admin_create_judge(p_token text, p_name text)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare v_key text; v_id uuid;
+begin
+  perform scs_pageant_require_admin(p_token);
+  if length(trim(coalesce(p_name,''))) = 0 then raise exception 'Judge name is required.'; end if;
+  loop
+    v_key := scs_pageant_gen_key();
+    exit when not exists (select 1 from scs_pageant_judges where access_key = v_key);
+  end loop;
+  insert into scs_pageant_judges (name, access_key) values (trim(p_name), v_key) returning id into v_id;
+  return jsonb_build_object('id', v_id, 'access_key', v_key);
+end $$;
+
+create or replace function public.scs_pageant_admin_regen_key(p_token text, p_judge uuid)
+returns text language plpgsql security definer set search_path = public, extensions as $$
+declare v_key text;
+begin
+  perform scs_pageant_require_admin(p_token);
+  loop
+    v_key := scs_pageant_gen_key();
+    exit when not exists (select 1 from scs_pageant_judges where access_key = v_key);
+  end loop;
+  update scs_pageant_judges set access_key = v_key where id = p_judge;
+  delete from scs_pageant_sessions where judge_id = p_judge;  -- kick old sessions
+  return v_key;
+end $$;
+
+create or replace function public.scs_pageant_admin_update_judge(p_token text, p_judge uuid, p_name text, p_active boolean)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform scs_pageant_require_admin(p_token);
+  update scs_pageant_judges set name = trim(p_name), is_active = p_active where id = p_judge;
+  if not p_active then delete from scs_pageant_sessions where judge_id = p_judge; end if;
+end $$;
+
+create or replace function public.scs_pageant_admin_delete_judge(p_token text, p_judge uuid)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform scs_pageant_require_admin(p_token);
+  delete from scs_pageant_judges where id = p_judge;  -- cascades scores/submissions/sessions
+end $$;
+
+create or replace function public.scs_pageant_admin_set_setting(p_token text, p_key text, p_value text)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform scs_pageant_require_admin(p_token);
+  if p_key not in ('round1_open','round2_open','photogenic_open') then
+    raise exception 'Setting not allowed: %', p_key;
+  end if;
+  insert into scs_pageant_settings (key, value) values (p_key, p_value)
+  on conflict (key) do update set value = excluded.value;
+end $$;
+
+create or replace function public.scs_pageant_admin_set_finalists(p_token text, p_ids uuid[])
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform scs_pageant_require_admin(p_token);
+  update scs_pageant_candidates set is_finalist = (id = any(p_ids)) where id is not null;
+end $$;
+
+create or replace function public.scs_pageant_admin_set_votes(p_token text, p_cand uuid, p_people int, p_faculty int)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform scs_pageant_require_admin(p_token);
+  update scs_pageant_candidates
+  set people_choice_votes = greatest(0, coalesce(p_people, 0)),
+      faculty_choice_votes = greatest(0, coalesce(p_faculty, 0))
+  where id = p_cand;
+end $$;
+
+create or replace function public.scs_pageant_admin_reopen(p_token text, p_judge uuid, p_round text)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform scs_pageant_require_admin(p_token);
+  delete from scs_pageant_submissions where judge_id = p_judge and round = p_round;
+end $$;
+
+create or replace function public.scs_pageant_admin_change_passcode(p_token text, p_new text)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform scs_pageant_require_admin(p_token);
+  if length(coalesce(p_new,'')) < 8 then raise exception 'Passcode must be at least 8 characters.'; end if;
+  update scs_pageant_settings set value = extensions.crypt(p_new, extensions.gen_salt('bf'))
+  where key = 'admin_passcode_hash';
+  update scs_pageant_settings set value = 'false' where key = 'passcode_is_default';
+end $$;
+
+create or replace function public.scs_pageant_admin_clear_scores(p_token text)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform scs_pageant_require_admin(p_token);
+  delete from scs_pageant_scores where id is not null;
+  delete from scs_pageant_submissions where judge_id is not null;
+  update scs_pageant_candidates set is_finalist = false where id is not null;
+end $$;
+
+-- ---------- Photos ----------------------------------------------------
+-- Admin: set (or clear with null/empty) a candidate or judge photo.
+create or replace function public.scs_pageant_admin_set_photo(p_token text, p_kind text, p_id uuid, p_photo text)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+declare v_photo text := nullif(p_photo, '');
+begin
+  perform scs_pageant_require_admin(p_token);
+  if v_photo is not null and (v_photo !~ '^data:image/(jpeg|png|webp);base64,' or length(v_photo) > 400000) then
+    raise exception 'Invalid or too-large image.';
+  end if;
+  if p_kind = 'candidate' then
+    update scs_pageant_candidates set photo = v_photo, photo_ver = photo_ver + 1 where id = p_id;
+  elsif p_kind = 'judge' then
+    update scs_pageant_judges set photo = v_photo, photo_ver = photo_ver + 1 where id = p_id;
+  else
+    raise exception 'Unknown photo target.';
+  end if;
+end $$;
+
+-- Admin: all photos. Judge: all candidate photos + their own.
+create or replace function public.scs_pageant_get_photos(p_token text)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare v_judge uuid; v_is_admin boolean;
+begin
+  select exists (select 1 from scs_pageant_sessions where token = p_token and role = 'admin' and expires_at > now())
+    into v_is_admin;
+  if not v_is_admin then v_judge := scs_pageant_require_judge(p_token); end if;
+  return jsonb_build_object(
+    'candidates', coalesce((select jsonb_object_agg(id::text, photo) from scs_pageant_candidates where photo is not null), '{}'::jsonb),
+    'judges', coalesce((select jsonb_object_agg(id::text, photo) from scs_pageant_judges
+                        where photo is not null and (v_is_admin or id = v_judge)), '{}'::jsonb)
+  );
+end $$;
+
+-- ---------- Expose only the public entry points to the API ----------
+grant execute on function public.scs_pageant_login_admin(text)                         to anon, authenticated;
+grant execute on function public.scs_pageant_login_judge(text)                         to anon, authenticated;
+grant execute on function public.scs_pageant_logout(text)                              to anon, authenticated;
+grant execute on function public.scs_pageant_judge_snapshot(text)                      to anon, authenticated;
+grant execute on function public.scs_pageant_save_scores(text, jsonb)                  to anon, authenticated;
+grant execute on function public.scs_pageant_submit_round(text, text)                  to anon, authenticated;
+grant execute on function public.scs_pageant_admin_snapshot(text)                      to anon, authenticated;
+grant execute on function public.scs_pageant_admin_save_candidate(text, jsonb)         to anon, authenticated;
+grant execute on function public.scs_pageant_admin_delete_candidate(text, uuid)        to anon, authenticated;
+grant execute on function public.scs_pageant_admin_create_judge(text, text)            to anon, authenticated;
+grant execute on function public.scs_pageant_admin_regen_key(text, uuid)               to anon, authenticated;
+grant execute on function public.scs_pageant_admin_update_judge(text, uuid, text, boolean) to anon, authenticated;
+grant execute on function public.scs_pageant_admin_delete_judge(text, uuid)            to anon, authenticated;
+grant execute on function public.scs_pageant_admin_set_setting(text, text, text)       to anon, authenticated;
+grant execute on function public.scs_pageant_admin_set_finalists(text, uuid[])         to anon, authenticated;
+grant execute on function public.scs_pageant_admin_set_votes(text, uuid, int, int)     to anon, authenticated;
+grant execute on function public.scs_pageant_admin_reopen(text, uuid, text)            to anon, authenticated;
+grant execute on function public.scs_pageant_admin_change_passcode(text, text)         to anon, authenticated;
+grant execute on function public.scs_pageant_admin_clear_scores(text)                  to anon, authenticated;
+grant execute on function public.scs_pageant_admin_set_photo(text, text, uuid, text)   to anon, authenticated;
+grant execute on function public.scs_pageant_get_photos(text)                          to anon, authenticated;

@@ -1,0 +1,57 @@
+# Mr. & Ms. SCS 2026 — Judges' Tabulation System
+
+React + TypeScript + Vite + Supabase. Scoring follows the **AZURE & AUREATE Rulebook** (Sections 5, 7, 8).
+
+## Setup (5 minutes)
+
+1. **Credentials** — copy `.env.example` to `.env` and paste the *same* `VITE_SUPABASE_URL` and
+   `VITE_SUPABASE_ANON_KEY` your Princess Mood Checker app uses.
+2. **Database** — open the Supabase **SQL Editor**, paste all of `supabase/schema.sql`, and run it once.
+   Every object is prefixed `scs_pageant_`, so it will not touch your existing tables.
+3. `npm install` → `npm run dev` (or `npm run build` and deploy `dist/`; `vercel.json` handles SPA routing).
+4. Sign in as **Admin** with the default passcode `ChangeMe-2026`, then **change it in Settings** straight away.
+5. Add the 10 candidates (Candidates tab) → generate a key per judge (Judges & Keys tab) → open Round 1 (Dashboard).
+
+## Photos (candidates & judges)
+
+Admin → **Candidates** (photo field in the form; portrait 4:5) and **Judges & Keys** (click a judge's avatar; square). Pick an image → drag/zoom
+(slider, wheel or pinch) to crop → saved as a small JPEG in the database. Judges see candidate portraits on the roster and scoresheet, and their own
+photo in the top bar. Photos stay out of the polled snapshots and are fetched once, then only when changed (`photo_ver`).
+**Existing installs:** re-run `supabase/schema.sql` — it is idempotent and adds the new columns/functions without touching your data.
+
+## Access
+
+| Role  | Sign-in | Can do |
+|-------|---------|--------|
+| Admin | passcode | Everything: candidates, judge keys, open/close rounds, all scores, rankings, awards, reopen sheets, print |
+| Judge | access key `SCS-XXXX-XXXX` | Score only (own sheet). Cannot see other judges' scores, keys or vote tallies |
+
+Security: RLS is on with no policies, so the anon key can't read or write tables. All access is through
+`SECURITY DEFINER` functions that check a 12-hour session token issued at sign-in.
+
+## Rubric implemented
+
+- **Round 1 (all 10)**: Production 30% · Casual 30% · Formal 40%
+- **Round 2 (Top 3 Mr. + Top 3 Ms.)**: Q&A 90% · Posture & Elegance 10% — Round 1 scores are **not** carried over
+- Criteria per segment are exactly those in §7.3; each criterion is scored 0–10 and **equally weighted**; the segment score = average × 10 (0–100). The rulebook gives no per-criterion weights — change them in `src/lib/scoring.ts` if the committee decides otherwise.
+- Mr. and Ms. are ranked separately. If a category has ≤ 3 candidates, all advance.
+- Ties — Round 1: Formal → Casual → avg of judges' ranks. Round 2: avg of judges' ranks in Q&A → Round 1 total. Unresolved ties are flagged "tie".
+- Titles: Mr. Aurum / Miss Aureate 2026 + First / Second Runner-Up.
+- Special awards: Production, Casual, Formal, Most Eloquent (Q&A) computed per category; Photogenic is a judge-scored tab (pictorial); People's Choice and Faculty Choice take vote tallies entered by the admin.
+
+Weights live in `src/lib/config.ts` (`R1_WEIGHTS`, `R2_WEIGHTS`) — if the committee/Dean adjusts them (§7.2), edit there.
+
+## Event-day flow
+
+1. Admin opens **Round 1** → judges score Production, Casual, Formal (autosaves) → each judge **Submits**.
+2. Admin: Round 1 tab → **Advance Top 3 per category** (or tick finalists manually) → open **Round 2**.
+3. Judges score Q&A and Posture → Submit. Round 2 tab shows final standings and titles.
+4. Use *Print* on any results page. Settings → *Delete all scores* wipes test data before the event.
+
+`npm test` runs the tabulation unit tests (weights, tie-breaks, advancement, Round 2 isolation).
+
+## Look & feel
+The UI now follows the SCS Student Council portal: NU Blue / NU Gold palette, Inter body type, the SCS seal,
+and the glass login over the Henry Sy Hall artwork (`public/SCSLogo.png`, `public/LogInBG.png`, `public/favicon.png`).
+Pageant touches: Cormorant Garamond display type, the gold-framed title banner (`Hero` in `src/components/ui.tsx`),
+and gold-numbered candidate cards. All styling lives in `src/styles.css`; scoring logic is untouched.

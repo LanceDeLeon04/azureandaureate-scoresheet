@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { adminCreateFacultyLink, adminDeleteFacultyLink } from '../../lib/api'
+import { downloadFacultyLinksPdf } from '../../lib/facultyPdf'
 import type { AdminCtx } from '../adminTypes'
 import { useDialog } from '../Dialog'
 import { IconBtn, IconCheck, IconCopy } from '../Icons'
@@ -12,6 +13,8 @@ export default function FacultyTab({ ctx }: { ctx: AdminCtx }) {
   const dialog = useDialog()
   const [name, setName] = useState('')
   const [copied, setCopied] = useState('')
+  const [bulk, setBulk] = useState('')
+  const [pdfBusy, setPdfBusy] = useState(false)
   const links = snap.faculty_links ?? []
   const byId = new Map(cands.map((c) => [c.id, c]))
   const voted = links.filter((l) => l.used_at).length
@@ -26,6 +29,29 @@ export default function FacultyTab({ ctx }: { ctx: AdminCtx }) {
     if (ok) {
       setName('')
       if (created) void copy(created)
+    }
+  }
+
+  async function createBulk(e: React.FormEvent) {
+    e.preventDefault()
+    const names = [...new Set(bulk.split('\n').map((n) => n.trim()).filter(Boolean))]
+    if (!names.length) return
+    const ok = await run(async () => {
+      for (const n of names) await adminCreateFacultyLink(token, n)
+    })
+    if (ok) setBulk('')
+  }
+
+  const pending = links.filter((l) => !l.used_at)
+
+  async function pdf() {
+    setPdfBusy(true)
+    try {
+      await downloadFacultyLinksPdf(pending, facultyUrl)
+    } catch (e) {
+      void dialog({ title: 'Could not create the PDF', message: e instanceof Error ? e.message : String(e), confirmLabel: 'OK', hideCancel: true })
+    } finally {
+      setPdfBusy(false)
     }
   }
 
@@ -63,6 +89,17 @@ export default function FacultyTab({ ctx }: { ctx: AdminCtx }) {
           Each link is unique to one faculty member and works once: they pick 1 Mister and 1 Miss for the Faculty Choice Award, then the link is locked.
           Tallies feed the Special Awards tab automatically.
         </p>
+        <details className="bulk">
+          <summary>Add many faculty at once</summary>
+          <form onSubmit={createBulk} className="stack">
+            <textarea rows={5} value={bulk} onChange={(e) => setBulk(e.target.value)} placeholder={'One faculty name per line\nProf. Dela Cruz\nDr. Santos'} />
+            <div>
+              <button className="btn primary" disabled={!bulk.trim()}>
+                Generate all links
+              </button>
+            </div>
+          </form>
+        </details>
       </section>
 
       <section className="card no-print">
@@ -70,6 +107,11 @@ export default function FacultyTab({ ctx }: { ctx: AdminCtx }) {
           <h3>
             Faculty links ({links.length}) <span className="muted tiny">· {voted} voted</span>
           </h3>
+          {pending.length > 0 && (
+            <button className="btn" disabled={pdfBusy} onClick={() => void pdf()}>
+              {pdfBusy ? 'Preparing PDF…' : `Download all links (PDF · ${pending.length})`}
+            </button>
+          )}
         </div>
         {links.length === 0 ? (
           <Empty>No links yet. Enter a faculty name above to generate one.</Empty>

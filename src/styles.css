@@ -498,18 +498,19 @@ td:has(.key-actions) { white-space: nowrap; }
 /* ---------- Faculty Choice voting page (formal ballot) ---------- */
 .fv-page { min-height: 100vh; display: flex; flex-direction: column; }
 .fv-banner { text-align: center; color: #fff; padding: 2rem 1rem 3.2rem; border-bottom: 4px solid var(--gold-500); background:
-  radial-gradient(600px 260px at 50% -20%, rgba(255,199,44,.25), transparent 70%),
-  linear-gradient(180deg, rgba(0,19,61,.78), rgba(0,29,92,.55) 45%, rgba(0,19,61,.92)),
+  radial-gradient(ellipse 560px 230px at 50% 58%, rgba(0,12,40,.92), rgba(0,12,40,.78) 55%, transparent 100%),
+  linear-gradient(180deg, rgba(0,19,61,.84), rgba(0,19,61,.80) 50%, rgba(0,19,61,.94)),
   url('/LogInBG.png') center 40% / cover no-repeat,
   var(--blue-900); }
+.fv-banner > * { position: relative; }
 .fv-seal { width: 84px; height: 84px; object-fit: contain; filter: drop-shadow(0 4px 10px rgba(0,0,0,.35)); }
-.fv-kicker { margin: .5rem 0 .2rem; font-size: .7rem; letter-spacing: .22em; text-transform: uppercase; color: var(--gold-300); font-weight: 600; }
-.fv-title { text-shadow: 0 3px 16px rgba(0,0,0,.55); margin: 0; font-family: var(--serif); font-size: clamp(1.9rem, 6vw, 2.8rem); font-weight: 700; letter-spacing: .01em; color: #fff; line-height: 1.05; }
+.fv-kicker { margin: .5rem 0 .2rem; font-size: .72rem; letter-spacing: .22em; text-transform: uppercase; color: var(--gold-300); font-weight: 700; text-shadow: 0 1px 3px rgba(0,0,0,.9), 0 0 12px rgba(0,0,0,.8); }
+.fv-title { text-shadow: 0 2px 4px rgba(0,0,0,.8), 0 4px 22px rgba(0,0,0,.85); margin: 0; font-family: var(--serif); font-size: clamp(1.9rem, 6vw, 2.8rem); font-weight: 700; letter-spacing: .01em; color: #fff; line-height: 1.05; }
 .fv-orn { display: flex; align-items: center; justify-content: center; gap: .7rem; margin: .55rem auto; max-width: 260px; color: var(--gold-500); font-size: .7rem; }
 .fv-orn i { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--gold-500)); }
 .fv-orn i:last-child { transform: scaleX(-1); }
-.fv-award { margin: 0; font-family: var(--serif); font-size: 1.35rem; font-style: italic; color: var(--gold-200); }
-.fv-sub { margin: .6rem auto 0; display: inline-block; padding: .25rem .9rem; border: 1px solid rgba(255,224,129,.5); border-radius: 99px; font-size: .8rem; color: #fff; background: rgba(255,255,255,.08); }
+.fv-award { margin: 0; font-family: var(--serif); font-size: 1.5rem; font-weight: 600; font-style: italic; color: var(--gold-200); text-shadow: 0 1px 3px rgba(0,0,0,.9), 0 0 14px rgba(0,0,0,.8); }
+.fv-sub { margin: .6rem auto 0; display: inline-block; padding: .25rem .9rem; border: 1px solid var(--gold-400); border-radius: 99px; font-size: .84rem; font-weight: 600; color: #fff; background: rgba(0,19,61,.9); }
 
 .fv-main { width: 100%; max-width: 860px; margin: -1.4rem auto 0; padding: 0 1rem 7rem; display: grid; gap: 1.1rem; flex: 1; align-content: start; }
 .fv-intro, .fv-section, .fv-notice { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); }

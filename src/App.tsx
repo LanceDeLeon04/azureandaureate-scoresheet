@@ -5,6 +5,7 @@ import type { Session } from './lib/types'
 import Login from './components/Login'
 import JudgeApp from './components/JudgeApp'
 import AdminApp from './components/AdminApp'
+import FacultyVote from './components/FacultyVote'
 
 const STORAGE_KEY = 'scs_pageant_session'
 
@@ -18,6 +19,7 @@ function loadSession(): Session | null {
 }
 
 export default function App() {
+  const facultyLink = new URLSearchParams(window.location.search).get('faculty')
   const [session, setSession] = useState<Session | null>(loadSession)
 
   const signIn = useCallback((s: Session) => {
@@ -57,6 +59,7 @@ export default function App() {
     )
   }
 
+  if (facultyLink) return <FacultyVote link={facultyLink.trim()} />
   if (!session) return <Login onSignIn={signIn} />
   if (session.role === 'admin') return <AdminApp session={session} onSignOut={signOut} />
   return <JudgeApp session={session} onSignOut={signOut} />

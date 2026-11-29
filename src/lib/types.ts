@@ -36,12 +36,23 @@ export interface Submission {
   submitted_at: string
 }
 
+export interface FacultyLink {
+  id: string
+  faculty_name: string
+  link_token: string
+  created_at: string
+  used_at: string | null
+  mister_id: string | null
+  miss_id: string | null
+}
+
 export type SettingsMap = Record<string, string>
 
 export interface AdminSnapshot {
   settings: SettingsMap
   candidates: Candidate[]
   judges: Judge[]
+  faculty_links: FacultyLink[]
   scores: ScoreRow[]
   submissions: Submission[]
   server_time: string

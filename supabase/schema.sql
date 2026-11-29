@@ -71,6 +71,17 @@ create table if not exists public.scs_pageant_sessions (
   expires_at timestamptz not null
 );
 
+-- Faculty Choice: one single-use voting link per faculty member (admin enters the name only).
+create table if not exists public.scs_pageant_faculty_links (
+  id           uuid primary key default gen_random_uuid(),
+  faculty_name text not null,
+  link_token   text not null unique,
+  mister_id    uuid references public.scs_pageant_candidates(id) on delete set null,
+  miss_id      uuid references public.scs_pageant_candidates(id) on delete set null,
+  used_at      timestamptz,
+  created_at   timestamptz not null default now()
+);
+
 -- ---------- Lock the tables down -------------------------------------
 alter table public.scs_pageant_settings    enable row level security;
 alter table public.scs_pageant_candidates  enable row level security;
@@ -78,6 +89,7 @@ alter table public.scs_pageant_judges      enable row level security;
 alter table public.scs_pageant_scores      enable row level security;
 alter table public.scs_pageant_submissions enable row level security;
 alter table public.scs_pageant_sessions    enable row level security;
+alter table public.scs_pageant_faculty_links enable row level security;
 
 revoke all on table public.scs_pageant_settings    from anon, authenticated;
 revoke all on table public.scs_pageant_candidates  from anon, authenticated;
@@ -85,6 +97,7 @@ revoke all on table public.scs_pageant_judges      from anon, authenticated;
 revoke all on table public.scs_pageant_scores      from anon, authenticated;
 revoke all on table public.scs_pageant_submissions from anon, authenticated;
 revoke all on table public.scs_pageant_sessions    from anon, authenticated;
+revoke all on table public.scs_pageant_faculty_links from anon, authenticated;
 
 -- ---------- Seed settings --------------------------------------------
 insert into public.scs_pageant_settings (key, value) values
@@ -339,8 +352,18 @@ begin
   perform scs_pageant_require_admin(p_token);
   return jsonb_build_object(
     'settings', scs_pageant_settings_json(),
-    'candidates', coalesce((select jsonb_agg((to_jsonb(c) - 'photo') order by c.number) from scs_pageant_candidates c), '[]'::jsonb),
+    -- faculty_choice_votes is derived from the faculty links (one vote per used link)
+    'candidates', coalesce((
+      select jsonb_agg((to_jsonb(c) - 'photo') || jsonb_build_object('faculty_choice_votes',
+        (select count(*) from scs_pageant_faculty_links f where f.mister_id = c.id or f.miss_id = c.id))
+        order by c.number) from scs_pageant_candidates c), '[]'::jsonb),
     'judges', coalesce((select jsonb_agg((to_jsonb(j) - 'photo') order by j.created_at) from scs_pageant_judges j), '[]'::jsonb),
+    'faculty_links', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', f.id, 'faculty_name', f.faculty_name, 'link_token', f.link_token,
+        'used_at', f.used_at, 'created_at', f.created_at,
+        'mister_id', f.mister_id, 'miss_id', f.miss_id) order by f.created_at)
+      from scs_pageant_faculty_links f), '[]'::jsonb),
     'scores', coalesce((
       select jsonb_agg(jsonb_build_object(
         'judge_id', s.judge_id, 'candidate_id', s.candidate_id,
@@ -446,8 +469,7 @@ returns void language plpgsql security definer set search_path = public, extensi
 begin
   perform scs_pageant_require_admin(p_token);
   update scs_pageant_candidates
-  set people_choice_votes = greatest(0, coalesce(p_people, 0)),
-      faculty_choice_votes = greatest(0, coalesce(p_faculty, 0))
+  set people_choice_votes = greatest(0, coalesce(p_people, 0))  -- p_faculty ignored: Faculty Choice comes from links
   where id = p_cand;
 end $$;
 
@@ -475,6 +497,7 @@ begin
   delete from scs_pageant_scores where id is not null;
   delete from scs_pageant_submissions where judge_id is not null;
   update scs_pageant_candidates set is_finalist = false where id is not null;
+  delete from scs_pageant_faculty_links where id is not null;  -- test links/votes are wiped too
 end $$;
 
 -- ---------- Photos ----------------------------------------------------
@@ -511,6 +534,75 @@ begin
   );
 end $$;
 
+
+-- ---------- Faculty Choice links --------------------------------------
+-- Admin: create a link from a faculty name only.
+create or replace function public.scs_pageant_admin_create_faculty_link(p_token text, p_name text)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare v_tok text; v_id uuid;
+begin
+  perform scs_pageant_require_admin(p_token);
+  if length(trim(coalesce(p_name,''))) = 0 then raise exception 'Faculty name is required.'; end if;
+  v_tok := encode(extensions.gen_random_bytes(24), 'hex');  -- 192-bit, unguessable
+  insert into scs_pageant_faculty_links (faculty_name, link_token) values (trim(p_name), v_tok)
+  returning id into v_id;
+  return jsonb_build_object('id', v_id, 'link_token', v_tok);
+end $$;
+
+create or replace function public.scs_pageant_admin_delete_faculty_link(p_token text, p_id uuid)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform scs_pageant_require_admin(p_token);
+  delete from scs_pageant_faculty_links where id = p_id;  -- also removes that faculty's vote
+end $$;
+
+-- Public (the link token is the credential): what the faculty member sees.
+create or replace function public.scs_pageant_faculty_info(p_link text)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare v scs_pageant_faculty_links;
+begin
+  select * into v from scs_pageant_faculty_links where link_token = coalesce(p_link,'');
+  if v.id is null then
+    perform pg_sleep(1);
+    raise exception 'This voting link is not valid.';
+  end if;
+  if v.used_at is not null then
+    return jsonb_build_object('faculty_name', v.faculty_name, 'used', true, 'candidates', '[]'::jsonb);
+  end if;
+  return jsonb_build_object(
+    'faculty_name', v.faculty_name, 'used', false,
+    'candidates', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', c.id, 'number', c.number, 'name', c.name, 'gender', c.gender,
+        'program', c.program, 'year_level', c.year_level, 'photo_ver', c.photo_ver
+      ) order by c.number) from scs_pageant_candidates c), '[]'::jsonb),
+    'photos', coalesce((select jsonb_object_agg(id::text, photo) from scs_pageant_candidates where photo is not null), '{}'::jsonb)
+  );
+end $$;
+
+-- Public: cast the one-time vote (1 Mister + 1 Miss). Atomic; a link can never vote twice.
+create or replace function public.scs_pageant_faculty_vote(p_link text, p_mister uuid, p_miss uuid)
+returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare v scs_pageant_faculty_links;
+begin
+  select * into v from scs_pageant_faculty_links where link_token = coalesce(p_link,'') for update;
+  if v.id is null then
+    perform pg_sleep(1);
+    raise exception 'This voting link is not valid.';
+  end if;
+  if v.used_at is not null then raise exception 'This link has already been used.'; end if;
+  if not exists (select 1 from scs_pageant_candidates where id = p_mister and gender = 'Mr') then
+    raise exception 'Please choose one Mister candidate.';
+  end if;
+  if not exists (select 1 from scs_pageant_candidates where id = p_miss and gender = 'Ms') then
+    raise exception 'Please choose one Miss candidate.';
+  end if;
+  update scs_pageant_faculty_links
+  set mister_id = p_mister, miss_id = p_miss, used_at = now()
+  where id = v.id;
+  return jsonb_build_object('voted', true, 'faculty_name', v.faculty_name);
+end $$;
+
 -- ---------- Expose only the public entry points to the API ----------
 grant execute on function public.scs_pageant_login_admin(text)                         to anon, authenticated;
 grant execute on function public.scs_pageant_login_judge(text)                         to anon, authenticated;
@@ -533,3 +625,7 @@ grant execute on function public.scs_pageant_admin_change_passcode(text, text)  
 grant execute on function public.scs_pageant_admin_clear_scores(text)                  to anon, authenticated;
 grant execute on function public.scs_pageant_admin_set_photo(text, text, uuid, text)   to anon, authenticated;
 grant execute on function public.scs_pageant_get_photos(text)                          to anon, authenticated;
+grant execute on function public.scs_pageant_admin_create_faculty_link(text, text)     to anon, authenticated;
+grant execute on function public.scs_pageant_admin_delete_faculty_link(text, uuid)     to anon, authenticated;
+grant execute on function public.scs_pageant_faculty_info(text)                        to anon, authenticated;
+grant execute on function public.scs_pageant_faculty_vote(text, uuid, uuid)            to anon, authenticated;

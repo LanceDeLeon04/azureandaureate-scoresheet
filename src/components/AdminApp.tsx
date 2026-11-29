@@ -11,10 +11,11 @@ import CandidatesTab from './admin/CandidatesTab'
 import Round1Tab from './admin/Round1Tab'
 import Round2Tab from './admin/Round2Tab'
 import AwardsTab from './admin/AwardsTab'
+import FacultyTab from './admin/FacultyTab'
 import SheetsTab from './admin/SheetsTab'
 import SettingsTab from './admin/SettingsTab'
 
-type TabId = 'dashboard' | 'judges' | 'candidates' | 'round1' | 'round2' | 'awards' | 'sheets' | 'settings'
+type TabId = 'dashboard' | 'judges' | 'candidates' | 'round1' | 'round2' | 'awards' | 'faculty' | 'sheets' | 'settings'
 
 export default function AdminApp({ session, onSignOut }: { session: Session; onSignOut: (remote?: boolean) => void }) {
   const [snap, setSnap] = useState<AdminSnapshot | null>(null)
@@ -85,6 +86,7 @@ export default function AdminApp({ session, onSignOut }: { session: Session; onS
     { id: 'round1', label: 'Round 1' },
     { id: 'round2', label: 'Round 2', badge: snap.candidates.filter((c) => c.is_finalist).length || undefined },
     { id: 'awards', label: 'Special Awards' },
+    { id: 'faculty', label: 'Faculty Choice', badge: snap.faculty_links?.length || undefined },
     { id: 'sheets', label: 'Judge Sheets' },
     { id: 'settings', label: 'Settings' },
   ]
@@ -124,6 +126,7 @@ export default function AdminApp({ session, onSignOut }: { session: Session; onS
         {tab === 'round1' && <Round1Tab ctx={ctx} />}
         {tab === 'round2' && <Round2Tab ctx={ctx} />}
         {tab === 'awards' && <AwardsTab ctx={ctx} />}
+        {tab === 'faculty' && <FacultyTab ctx={ctx} />}
         {tab === 'sheets' && <SheetsTab ctx={ctx} />}
         {tab === 'settings' && <SettingsTab ctx={ctx} />}
       </main>

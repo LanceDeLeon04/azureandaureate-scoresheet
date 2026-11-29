@@ -75,3 +75,19 @@ export const adminClearScores = (token: string) => rpc<void>('admin_clear_scores
 export const getPhotos = (token: string) => rpc<Photos>('get_photos', { p_token: token })
 export const adminSetPhoto = (token: string, kind: 'candidate' | 'judge', id: string, photo: string | null) =>
   rpc<void>('admin_set_photo', { p_token: token, p_kind: kind, p_id: id, p_photo: photo })
+
+// ---- Faculty Choice (links)
+export const adminCreateFacultyLink = (token: string, name: string) =>
+  rpc<{ id: string; link_token: string }>('admin_create_faculty_link', { p_token: token, p_name: name })
+export const adminDeleteFacultyLink = (token: string, id: string) =>
+  rpc<void>('admin_delete_faculty_link', { p_token: token, p_id: id })
+
+export interface FacultyInfo {
+  faculty_name: string
+  used: boolean
+  candidates: { id: string; number: number; name: string; gender: 'Mr' | 'Ms'; program: string | null; year_level: string | null }[]
+  photos?: Record<string, string>
+}
+export const facultyInfo = (link: string) => rpc<FacultyInfo>('faculty_info', { p_link: link })
+export const facultyVote = (link: string, mister: string, miss: string) =>
+  rpc<{ voted: boolean; faculty_name: string }>('faculty_vote', { p_link: link, p_mister: mister, p_miss: miss })

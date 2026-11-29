@@ -37,7 +37,7 @@ Security: RLS is on with no policies, so the anon key can't read or write tables
 - Mr. and Ms. are ranked separately. If a category has ≤ 3 candidates, all advance.
 - Ties — Round 1: Formal → Casual → avg of judges' ranks. Round 2: avg of judges' ranks in Q&A → Round 1 total. Unresolved ties are flagged "tie".
 - Titles: Mr. Aurum / Miss Aureate 2026 + First / Second Runner-Up.
-- Special awards: Production, Casual, Formal, Most Eloquent (Q&A) computed per category; Photogenic is a judge-scored tab (pictorial); People's Choice and Faculty Choice take vote tallies entered by the admin.
+- Special awards: Production, Casual, Formal, Most Eloquent (Q&A) computed per category; Photogenic is a judge-scored tab (pictorial); People's Choice takes a tally entered by the admin; **Faculty Choice** is counted automatically from single-use faculty voting links (below).
 
 Weights live in `src/lib/config.ts` (`R1_WEIGHTS`, `R2_WEIGHTS`) — if the committee/Dean adjusts them (§7.2), edit there.
 
@@ -55,3 +55,9 @@ The UI now follows the SCS Student Council portal: NU Blue / NU Gold palette, In
 and the glass login over the Henry Sy Hall artwork (`public/SCSLogo.png`, `public/LogInBG.png`, `public/favicon.png`).
 Pageant touches: Cormorant Garamond display type, the gold-framed title banner (`Hero` in `src/components/ui.tsx`),
 and gold-numbered candidate cards. All styling lives in `src/styles.css`; scoring logic is untouched.
+
+## Faculty Choice voting links
+Admin → **Faculty Choice** tab → type a faculty member's name → **Generate link** (copied automatically). Send that unique link
+(`/?faculty=<token>`) to them. They open it (no sign-in), pick **1 Mister + 1 Miss**, confirm and submit. The link is then locked —
+a second visit shows "already used", and the server enforces this atomically. The admin sees who has voted and for whom; tallies flow into
+Special Awards. Deleting a link also removes its vote. **Existing installs:** re-run `supabase/schema.sql` (idempotent).

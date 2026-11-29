@@ -494,3 +494,15 @@ button.stat:hover { transform: translateY(-2px); border-color: var(--blue-200); 
 .key-actions { display: inline-flex; gap: .3rem; margin-left: .4rem; vertical-align: middle; }
 .photo-actions { display: flex; gap: .35rem; align-items: center; flex-wrap: wrap; }
 td:has(.key-actions) { white-space: nowrap; }
+
+/* ---------- Faculty Choice voting page ---------- */
+.fv-wrap { max-width: 720px; margin: 0 auto; padding: 1.2rem 1rem 3rem; display: grid; gap: 1rem; }
+.fv-head { display: grid; justify-items: center; gap: .4rem; text-align: center; }
+.fv-head img { width: 72px; height: 72px; object-fit: contain; }
+.fv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .7rem; margin-top: .5rem; }
+.fv-card { position: relative; display: grid; justify-items: center; gap: .25rem; padding: .8rem .5rem; text-align: center; background: #fff; border: 2px solid var(--line); border-radius: 14px; cursor: pointer; font: inherit; color: inherit; transition: border-color .12s, box-shadow .12s, transform .12s; }
+.fv-card:hover { border-color: var(--blue-300); }
+.fv-card.on { border-color: var(--gold-500); box-shadow: 0 0 0 3px rgba(255,199,44,.4); background: var(--gold-100); }
+.fv-no { position: absolute; top: .45rem; left: .45rem; min-width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--blue-700); color: #fff; font-weight: 800; font-size: .8rem; }
+.fv-name { font-weight: 700; font-size: .92rem; line-height: 1.2; }
+.fv-submit { position: sticky; bottom: 0; background: linear-gradient(transparent, var(--page) 30%); padding: 1rem 0 .5rem; }

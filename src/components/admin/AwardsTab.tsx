@@ -20,15 +20,14 @@ const AWARDS: AwardDef[] = [
   { name: "People's Choice Award", set: '1st set · 2:25 PM', source: 'Online votes (closed Nov 30)', votes: 'people_choice_votes' },
   { name: 'Photogenic Award', set: '2nd set · 3:20 PM', source: 'Pictorial (judges’ photogenic score)', seg: 'photogenic' },
   { name: 'Best in Casual Wear', set: '2nd set · 3:20 PM', source: 'Casual Wear score', seg: 'casual' },
-  { name: 'Faculty Choice Award', set: '2nd set · 3:20 PM', source: 'Faculty in attendance (enter tally)', votes: 'faculty_choice_votes' },
+  { name: 'Faculty Choice Award', set: '2nd set · 3:20 PM', source: 'Faculty voting links (auto-tallied)', votes: 'faculty_choice_votes' },
   { name: 'Best in Formal Wear', set: 'Last set · 5:10 PM', source: 'Formal Wear score', seg: 'formal' },
   { name: 'Most Eloquent', set: 'Last set · 5:10 PM', source: 'Q&A score (finalists)', seg: 'qa', finalistsOnly: true },
 ]
 
 function VoteInput({ ctx, c }: { ctx: AdminCtx; c: Candidate }) {
   const [p, setP] = useState(String(c.people_choice_votes ?? 0))
-  const [f, setF] = useState(String(c.faculty_choice_votes ?? 0))
-  const dirty = p !== String(c.people_choice_votes ?? 0) || f !== String(c.faculty_choice_votes ?? 0)
+    const dirty = p !== String(c.people_choice_votes ?? 0)
   return (
     <tr>
       <td>{c.number}</td>
@@ -37,14 +36,12 @@ function VoteInput({ ctx, c }: { ctx: AdminCtx; c: Candidate }) {
       <td>
         <input className="vote" type="number" min={0} value={p} onChange={(e) => setP(e.target.value)} />
       </td>
-      <td>
-        <input className="vote" type="number" min={0} value={f} onChange={(e) => setF(e.target.value)} />
-      </td>
+      <td className="strong">{c.faculty_choice_votes ?? 0}</td>
       <td>
         <button
           className="btn sm"
           disabled={!dirty}
-          onClick={() => void ctx.run(() => adminSetVotes(ctx.token, c.id, parseInt(p, 10) || 0, parseInt(f, 10) || 0))}
+          onClick={() => void ctx.run(() => adminSetVotes(ctx.token, c.id, parseInt(p, 10) || 0, c.faculty_choice_votes ?? 0))}
         >
           Save
         </button>
@@ -80,8 +77,8 @@ export default function AwardsTab({ ctx }: { ctx: AdminCtx }) {
         <button className="btn" onClick={() => window.print()}>Print</button>
       </div>
       <div className="scale-note">
-        Segment awards are computed from the judges’ segment averages and are shown separately for the Mr. and Ms. categories. Enter the People’s Choice and
-        Faculty Choice tallies below. Rankings update live.
+        Segment awards are computed from the judges’ segment averages and are shown separately for the Mr. and Ms. categories. Enter the People’s Choice tally below; Faculty Choice is
+        counted automatically from the faculty voting links (Faculty Choice tab). Rankings update live.
       </div>
 
       <section className="card">
@@ -136,7 +133,7 @@ export default function AwardsTab({ ctx }: { ctx: AdminCtx }) {
                   <th>Candidate</th>
                   <th>Cat.</th>
                   <th>People’s Choice votes</th>
-                  <th>Faculty Choice votes</th>
+                  <th>Faculty Choice votes (from links)</th>
                   <th />
                 </tr>
               </thead>

@@ -79,8 +79,8 @@ export const adminSetPhoto = (token: string, kind: 'candidate' | 'judge', id: st
 // ---- Faculty Choice (links)
 export const adminCreateFacultyLink = (token: string, name: string) =>
   rpc<{ id: string; link_token: string }>('admin_create_faculty_link', { p_token: token, p_name: name })
-export const adminDeleteFacultyLink = (token: string, id: string) =>
-  rpc<void>('admin_delete_faculty_link', { p_token: token, p_id: id })
+export const adminResetFacultyLink = (token: string, id: string) =>
+  rpc<void>('admin_reset_faculty_link', { p_token: token, p_id: id })
 
 export interface FacultyInfo {
   faculty_name: string

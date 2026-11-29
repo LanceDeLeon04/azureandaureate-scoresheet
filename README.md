@@ -60,4 +60,4 @@ and gold-numbered candidate cards. All styling lives in `src/styles.css`; scorin
 Admin → **Faculty Choice** tab → type a faculty member's name → **Generate link** (copied automatically). Send that unique link
 (`/?faculty=<token>`) to them. They open it (no sign-in), pick **1 Mister + 1 Miss**, confirm and submit. The link is then locked —
 a second visit shows "already used", and the server enforces this atomically. The admin sees who has voted and for whom; tallies flow into
-Special Awards. Deleting a link also removes its vote. **Existing installs:** re-run `supabase/schema.sql` (idempotent).
+Special Awards. Links are never deleted: **Reset** clears a faculty member's vote and status so the same link works again ("Delete all scores" in Settings resets every link's vote and keeps the links). **Existing installs:** re-run `supabase/schema.sql` (idempotent).

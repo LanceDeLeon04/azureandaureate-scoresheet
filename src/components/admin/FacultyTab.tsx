@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { adminCreateFacultyLink, adminDeleteFacultyLink } from '../../lib/api'
+import { adminCreateFacultyLink, adminResetFacultyLink } from '../../lib/api'
 import { downloadFacultyLinksPdf } from '../../lib/facultyPdf'
 import type { AdminCtx } from '../adminTypes'
 import { useDialog } from '../Dialog'
@@ -136,30 +136,29 @@ export default function FacultyTab({ ctx }: { ctx: AdminCtx }) {
                     <td>{label(l.mister_id)}</td>
                     <td>{label(l.miss_id)}</td>
                     <td>
-                      {l.used_at ? (
-                        <span className="muted tiny">Used</span>
-                      ) : (
+                      {
                         <span className="key-actions">
                           <IconBtn label={copied === l.link_token ? 'Copied' : 'Copy link'} tone={copied === l.link_token ? 'good' : undefined} onClick={() => void copy(l.link_token)}>
                             {copied === l.link_token ? <IconCheck /> : <IconCopy />}
                           </IconBtn>
                           <code className="key tiny">…{l.link_token.slice(-6)}</code>
                         </span>
-                      )}
+                      }
                     </td>
                     <td className="actions">
                       <button
-                        className="btn sm danger"
+                        className="btn sm"
+                        disabled={!l.used_at}
+                        title={l.used_at ? 'Clear this vote and make the same link usable again' : 'Nothing to reset — link not used yet'}
                         onClick={async () =>
                           (await dialog({
-                            title: `Delete ${l.faculty_name}'s link?`,
-                            message: l.used_at ? 'Their vote is removed from the tally too. This cannot be undone.' : 'The link stops working immediately.',
-                            confirmLabel: 'Delete',
-                            danger: true,
-                          })) && void run(() => adminDeleteFacultyLink(token, l.id))
+                            title: `Reset ${l.faculty_name}'s link?`,
+                            message: 'Their vote is removed from the tally and the same link becomes usable again. The link itself is not deleted.',
+                            confirmLabel: 'Reset',
+                          })) && void run(() => adminResetFacultyLink(token, l.id))
                         }
                       >
-                        Delete
+                        Reset
                       </button>
                     </td>
                   </tr>

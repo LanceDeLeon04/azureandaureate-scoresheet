@@ -497,7 +497,7 @@ begin
   delete from scs_pageant_scores where id is not null;
   delete from scs_pageant_submissions where judge_id is not null;
   update scs_pageant_candidates set is_finalist = false where id is not null;
-  delete from scs_pageant_faculty_links where id is not null;  -- test links/votes are wiped too
+  update scs_pageant_faculty_links set mister_id = null, miss_id = null, used_at = null where id is not null;  -- keep links, reset their votes
 end $$;
 
 -- ---------- Photos ----------------------------------------------------
@@ -549,12 +549,16 @@ begin
   return jsonb_build_object('id', v_id, 'link_token', v_tok);
 end $$;
 
-create or replace function public.scs_pageant_admin_delete_faculty_link(p_token text, p_id uuid)
+-- Reset: keep the link/key, clear its vote and "used" status so it can be used again.
+create or replace function public.scs_pageant_admin_reset_faculty_link(p_token text, p_id uuid)
 returns void language plpgsql security definer set search_path = public, extensions as $$
 begin
   perform scs_pageant_require_admin(p_token);
-  delete from scs_pageant_faculty_links where id = p_id;  -- also removes that faculty's vote
+  update scs_pageant_faculty_links set mister_id = null, miss_id = null, used_at = null where id = p_id;
 end $$;
+
+-- Keys are never deleted from the app any more (older installs may still have this function).
+drop function if exists public.scs_pageant_admin_delete_faculty_link(text, uuid);
 
 -- Public (the link token is the credential): what the faculty member sees.
 create or replace function public.scs_pageant_faculty_info(p_link text)
@@ -626,6 +630,6 @@ grant execute on function public.scs_pageant_admin_clear_scores(text)           
 grant execute on function public.scs_pageant_admin_set_photo(text, text, uuid, text)   to anon, authenticated;
 grant execute on function public.scs_pageant_get_photos(text)                          to anon, authenticated;
 grant execute on function public.scs_pageant_admin_create_faculty_link(text, text)     to anon, authenticated;
-grant execute on function public.scs_pageant_admin_delete_faculty_link(text, uuid)     to anon, authenticated;
+grant execute on function public.scs_pageant_admin_reset_faculty_link(text, uuid)      to anon, authenticated;
 grant execute on function public.scs_pageant_faculty_info(text)                        to anon, authenticated;
 grant execute on function public.scs_pageant_faculty_vote(text, uuid, uuid)            to anon, authenticated;

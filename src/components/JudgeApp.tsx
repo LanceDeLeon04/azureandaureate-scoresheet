@@ -167,7 +167,11 @@ export default function JudgeApp({ session, onSignOut }: { session: Session; onS
   const isSubmitted = (r: RoundId) => !!snap?.submissions.some((s) => s.round === r)
   const scopeFor = (r: RoundId): Candidate[] => (r === 'round2' ? cands.filter((c) => c.is_finalist) : cands)
   // each part (segment) can have its own running order, set by the admin
-  const seqFor = (list: Candidate[], seg: SegmentId): Candidate[] => applyOrder(list, snap?.orders?.[seg])
+  // Round 2 parts (Q&A, Posture) have no sequence until the Top 3 are determined; the list is then the finalists only.
+  const seqFor = (list: Candidate[], seg: SegmentId): Candidate[] => {
+    if (SEGMENTS[seg].round === 'round2' && !cands.some((c) => c.is_finalist)) return []
+    return applyOrder(list, snap?.orders?.[seg])
+  }
 
   const progress = useMemo(() => {
     const out = {} as Record<RoundId, { have: number; need: number }>
@@ -346,7 +350,7 @@ export default function JudgeApp({ session, onSignOut }: { session: Session; onS
           <RubricPanel seg={seg} open={rubricOpen} onToggle={setRubricOpen} />
           </div>
         ) : scope.length === 0 ? (
-          <Empty>{round === 'round2' ? 'Finalists have not been announced yet.' : 'No candidates have been added yet.'}</Empty>
+          <Empty>{round === 'round2' ? 'The Top 3 have not been determined yet. Q&A and Posture appear here, in the admin’s sequence, once the finalists are announced.' : 'No candidates have been added yet.'}</Empty>
         ) : (
           groups.map((g) => {
             const list = scope.filter((c) => c.gender === g)

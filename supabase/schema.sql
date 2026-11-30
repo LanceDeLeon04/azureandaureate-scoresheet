@@ -100,6 +100,9 @@ create table if not exists public.scs_pageant_segment_orders (
 );
 alter table public.scs_pageant_segment_orders enable row level security;
 revoke all on table public.scs_pageant_segment_orders from anon, authenticated;
+-- Round 2 parts have no sequence until the Top 3 are determined: drop any stale one.
+delete from public.scs_pageant_segment_orders
+where segment in ('qa','posture') and not exists (select 1 from public.scs_pageant_candidates where is_finalist);
 
 -- ---------- Lock the tables down -------------------------------------
 alter table public.scs_pageant_settings    enable row level security;
@@ -269,7 +272,8 @@ begin
     'submissions', coalesce((
       select jsonb_agg(jsonb_build_object('round', round, 'submitted_at', submitted_at))
       from scs_pageant_submissions where judge_id = v_judge), '[]'::jsonb),
-    'orders', coalesce((select jsonb_object_agg(o.segment, to_jsonb(o.candidate_ids)) from scs_pageant_segment_orders o), '{}'::jsonb)
+    'orders', coalesce((select jsonb_object_agg(o.segment, to_jsonb(o.candidate_ids)) from scs_pageant_segment_orders o
+      where o.segment not in ('qa','posture') or exists (select 1 from scs_pageant_candidates where is_finalist)), '{}'::jsonb)
   );
 end $$;
 
@@ -378,7 +382,8 @@ begin
         (select count(*) from scs_pageant_faculty_links f where f.mister_id = c.id or f.miss_id = c.id))
         order by c.sort_order, c.gender, c.number) from scs_pageant_candidates c), '[]'::jsonb),
     'judges', coalesce((select jsonb_agg((to_jsonb(j) - 'photo') order by j.created_at) from scs_pageant_judges j), '[]'::jsonb),
-    'orders', coalesce((select jsonb_object_agg(o.segment, to_jsonb(o.candidate_ids)) from scs_pageant_segment_orders o), '{}'::jsonb),
+    'orders', coalesce((select jsonb_object_agg(o.segment, to_jsonb(o.candidate_ids)) from scs_pageant_segment_orders o
+      where o.segment not in ('qa','posture') or exists (select 1 from scs_pageant_candidates where is_finalist)), '{}'::jsonb),
     'faculty_links', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', f.id, 'faculty_name', f.faculty_name, 'link_token', f.link_token,
@@ -433,12 +438,27 @@ end $$;
 -- Admin: set (or clear, with an empty array) the running order for one segment.
 create or replace function public.scs_pageant_admin_set_segment_order(p_token text, p_segment text, p_ids uuid[])
 returns void language plpgsql security definer set search_path = public, extensions as $$
+declare v_ids uuid[];
 begin
   perform scs_pageant_require_admin(p_token);
-  if coalesce(array_length(p_ids, 1), 0) = 0 then
+  v_ids := p_ids;
+  -- Round 2 parts (Q&A, Posture) are sequenced only once the Top 3 per category are determined, and only for them.
+  if p_segment in ('qa','posture') then
+    if not exists (select 1 from scs_pageant_candidates where is_finalist) then
+      delete from scs_pageant_segment_orders where segment = p_segment;
+      if coalesce(array_length(p_ids, 1), 0) > 0 then
+        raise exception 'The Top 3 have not been determined yet. Advance finalists before setting the Q&A / Posture sequence.';
+      end if;
+      return;
+    end if;
+    select coalesce(array_agg(x.id order by x.ord), '{}') into v_ids
+    from unnest(p_ids) with ordinality as x(id, ord)
+    where x.id in (select id from scs_pageant_candidates where is_finalist);
+  end if;
+  if coalesce(array_length(v_ids, 1), 0) = 0 then
     delete from scs_pageant_segment_orders where segment = p_segment;
   else
-    insert into scs_pageant_segment_orders (segment, candidate_ids) values (p_segment, p_ids)
+    insert into scs_pageant_segment_orders (segment, candidate_ids) values (p_segment, v_ids)
     on conflict (segment) do update set candidate_ids = excluded.candidate_ids;
   end if;
 end $$;
@@ -508,6 +528,10 @@ create or replace function public.scs_pageant_admin_set_finalists(p_token text, 
 returns void language plpgsql security definer set search_path = public, extensions as $$
 begin
   perform scs_pageant_require_admin(p_token);
+  -- A changed Top 3 (or none) invalidates any Round 2 running order.
+  if exists (select 1 from scs_pageant_candidates where is_finalist <> (id = any(coalesce(p_ids, '{}')))) then
+    delete from scs_pageant_segment_orders where segment in ('qa','posture');
+  end if;
   update scs_pageant_candidates set is_finalist = (id = any(p_ids)) where id is not null;
 end $$;
 
@@ -544,6 +568,7 @@ begin
   delete from scs_pageant_scores where id is not null;
   delete from scs_pageant_submissions where judge_id is not null;
   update scs_pageant_candidates set is_finalist = false where id is not null;
+  delete from scs_pageant_segment_orders where segment in ('qa','posture');
   update scs_pageant_faculty_links set mister_id = null, miss_id = null, used_at = null where id is not null;  -- keep links, reset their votes
 end $$;
 

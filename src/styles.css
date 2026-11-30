@@ -687,4 +687,6 @@ td:has(.key-actions) { white-space: nowrap; }
 .seq-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin: .4rem 0 .3rem; }
 .seq-tab { position: relative; font: inherit; font-size: .8rem; font-weight: 700; padding: .35rem .75rem; color: var(--blue-700); background: var(--blue-50); border: 1px solid var(--line); border-radius: 99px; cursor: pointer; }
 .seq-tab.on { color: #fff; background: var(--blue-700); border-color: var(--blue-700); box-shadow: inset 0 -2px 0 var(--gold-500); }
+.seq-group { margin: .9rem 0 .3rem; font-size: .95rem; color: var(--blue-700); }
+.seq-tab i.lock { background: var(--ink-dim); opacity: .55; }
 .seq-tab i { display: inline-block; width: 7px; height: 7px; margin-left: .4rem; border-radius: 50%; background: var(--gold-500); vertical-align: middle; }

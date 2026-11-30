@@ -1,7 +1,11 @@
 import { candNo } from '../../lib/config'
-import { useState } from 'react'
-import { adminDeleteCandidate, adminSaveCandidate, adminSetPhoto } from '../../lib/api'
-import type { Gender } from '../../lib/config'
+import { useEffect, useState } from 'react'
+import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
+import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import { adminReorderCandidates, adminSetSegmentOrder, adminDeleteCandidate, adminSaveCandidate, adminSetPhoto } from '../../lib/api'
+import { SEGMENTS, SEGMENT_ORDER, type Gender, type SegmentId } from '../../lib/config'
+import { applyOrder } from '../../lib/order'
 import type { Candidate } from '../../lib/types'
 import type { AdminCtx } from '../adminTypes'
 import { Avatar, PhotoField } from '../Photo'
@@ -21,12 +25,65 @@ interface Form {
 
 const blank = (n: number): Form => ({ number: String(n), name: '', gender: 'Mr', program: '', year_level: '' })
 
+function Row({ c, photo, onEdit, onDelete, pos }: { c: Candidate; photo?: string | null; onEdit: () => void; onDelete: () => void; pos: number }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: c.id })
+  return (
+    <tr ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition, position: 'relative', zIndex: isDragging ? 5 : undefined, background: isDragging ? 'var(--gold-100)' : undefined, boxShadow: isDragging ? '0 8px 20px rgba(0,19,61,.25)' : undefined }}>
+      <td className="drag-cell">
+        <button type="button" ref={setActivatorNodeRef} className="drag-handle" aria-label={`Drag to reorder ${c.name}`} title="Drag to reorder" {...attributes} {...listeners}>
+          ⋮⋮
+        </button>
+        <span className="seq">{pos}</span>
+      </td>
+      <td>{candNo(c)}</td>
+      <td><Avatar src={photo} name={c.name} shape="portrait" size={36} /></td>
+      <td>{c.name}</td>
+      <td>{c.gender === 'Mr' ? 'Mr. SCS' : 'Ms. SCS'}</td>
+      <td>{c.program ?? '—'}</td>
+      <td>{c.year_level ?? '—'}</td>
+      <td>{c.is_finalist ? <Pill tone="gold">Finalist</Pill> : <Pill>Round 1</Pill>}</td>
+      <td className="actions">
+        <button className="btn sm" onClick={onEdit}>
+          Edit
+        </button>
+        <button className="btn sm danger" onClick={onDelete}>
+          Delete
+        </button>
+      </td>
+    </tr>
+  )
+}
+
 export default function CandidatesTab({ ctx }: { ctx: AdminCtx }) {
-  const { cands, token, run, photos } = ctx
+  const { cands, token, run, photos, snap } = ctx
+  const orders = snap.orders ?? {}
   const dialog = useDialog()
   const nextNoFor = (g: Gender) => (cands.filter((c) => c.gender === g).reduce((m, c) => Math.max(m, c.number), 0) || 0) + 1
   const [form, setForm] = useState<Form>(blank(nextNoFor('Mr')))
   const editing = Boolean(form.id)
+  const [view, setView] = useState<'default' | SegmentId>('default')
+  const viewList = view === 'default' ? cands : applyOrder(cands, orders[view])
+  const [list, setList] = useState(viewList)
+  const sig = viewList.map((c) => c.id).join(',')
+  useEffect(() => setList(viewList), [sig, cands]) // eslint-disable-line react-hooks/exhaustive-deps
+  const custom = (v: 'default' | SegmentId) => v !== 'default' && (orders[v]?.length ?? 0) > 0
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
+
+  async function persist(next: Candidate[]) {
+    setList(next)
+    const ids = next.map((c) => c.id)
+    await run(() => (view === 'default' ? adminReorderCandidates(token, ids) : adminSetSegmentOrder(token, view, ids)))
+  }
+  function onDragEnd(e: DragEndEvent) {
+    const { active, over } = e
+    if (!over || active.id === over.id) return
+    const from = list.findIndex((c) => c.id === active.id)
+    const to = list.findIndex((c) => c.id === over.id)
+    if (from < 0 || to < 0) return
+    void persist(arrayMove(list, from, to))
+  }
+  const byNumber = () => [...list].sort((a, b) => a.gender.localeCompare(b.gender) || a.number - b.number)
+  const useDefault = () => run(() => adminSetSegmentOrder(token, view, []))
 
   async function save(e: React.FormEvent) {
     e.preventDefault()
@@ -110,49 +167,77 @@ export default function CandidatesTab({ ctx }: { ctx: AdminCtx }) {
       </section>
 
       <section className="card">
-        <h3>Candidates ({cands.length})</h3>
+        <div className="card-head">
+          <h3>Candidates ({cands.length})</h3>
+          {cands.length > 1 &&
+            (view === 'default' ? (
+              <button className="btn sm" onClick={() => void persist(byNumber())} title="Mister first, then Miss, each by number">
+                Reset to number order
+              </button>
+            ) : (
+              <button className="btn sm" disabled={!custom(view)} onClick={() => void useDefault()} title="Remove this part's custom order and follow the default sequence">
+                Use default order
+              </button>
+            ))}
+        </div>
+        {cands.length > 1 && (
+          <>
+            <div className="seq-tabs" role="tablist" aria-label="Sequence for">
+              <span className="muted tiny">Sequence for</span>
+              <button role="tab" aria-selected={view === 'default'} className={`seq-tab ${view === 'default' ? 'on' : ''}`} onClick={() => setView('default')}>
+                Default
+              </button>
+              {SEGMENT_ORDER.map((id) => (
+                <button key={id} role="tab" aria-selected={view === id} className={`seq-tab ${view === id ? 'on' : ''}`} onClick={() => setView(id)}>
+                  {SEGMENTS[id].short}
+                  {custom(id) && <i title="Custom order" aria-label="custom order" />}
+                </button>
+              ))}
+            </div>
+            <p className="muted tiny">
+              {view === 'default'
+                ? 'The default sequence is used by every part that has no custom order. Drag the ⋮⋮ handle to reorder. It does not change candidate numbers.'
+                : custom(view)
+                  ? `${SEGMENTS[view].label} has its own order. Judges see candidates in this sequence for this part only.`
+                  : `${SEGMENTS[view].label} follows the default order. Drag any row to give this part its own sequence.`}
+            </p>
+          </>
+        )}
         {cands.length === 0 ? (
           <Empty>No candidates yet. The rulebook specifies 10 candidates (individually scored, ranked separately as Mr. and Ms.).</Empty>
         ) : (
           <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>No.</th>
-                  <th>Photo</th>
-                  <th>Name</th>
-                  <th>Category</th>
-                  <th>Program</th>
-                  <th>Year</th>
-                  <th>Status</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {cands.map((c) => (
-                  <tr key={c.id}>
-                    <td>{candNo(c)}</td>
-                    <td><Avatar src={photos.candidates[c.id]} name={c.name} shape="portrait" size={36} /></td>
-                    <td>{c.name}</td>
-                    <td>{c.gender === 'Mr' ? 'Mr. SCS' : 'Ms. SCS'}</td>
-                    <td>{c.program ?? '—'}</td>
-                    <td>{c.year_level ?? '—'}</td>
-                    <td>{c.is_finalist ? <Pill tone="gold">Finalist</Pill> : <Pill>Round 1</Pill>}</td>
-                    <td className="actions">
-                      <button className="btn sm" onClick={() => edit(c)}>
-                        Edit
-                      </button>
-                      <button
-                        className="btn sm danger"
-                        onClick={async () => (await dialog({ title: `Delete ${c.name}?`, message: 'This also deletes every score for this candidate. It cannot be undone.', confirmLabel: 'Delete', danger: true })) && void run(() => adminDeleteCandidate(token, c.id))}
-                      >
-                        Delete
-                      </button>
-                    </td>
+            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Seq.</th>
+                    <th>No.</th>
+                    <th>Photo</th>
+                    <th>Name</th>
+                    <th>Category</th>
+                    <th>Program</th>
+                    <th>Year</th>
+                    <th>Status</th>
+                    <th />
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <SortableContext items={list.map((c) => c.id)} strategy={verticalListSortingStrategy}>
+                  <tbody>
+                    {list.map((c, i) => (
+                      <Row
+                        key={c.id}
+                        c={c}
+                        pos={i + 1}
+                        photo={photos.candidates[c.id]}
+                        onEdit={() => edit(c)}
+                        onDelete={async () => (await dialog({ title: `Delete ${c.name}?`, message: 'This also deletes every score for this candidate. It cannot be undone.', confirmLabel: 'Delete', danger: true })) && void run(() => adminDeleteCandidate(token, c.id))}
+                      />
+                    ))}
+                  </tbody>
+                </SortableContext>
+              </table>
+            </DndContext>
           </div>
         )}
       </section>

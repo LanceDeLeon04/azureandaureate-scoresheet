@@ -11,6 +11,7 @@ export interface Candidate {
   people_choice_votes?: number
   faculty_choice_votes?: number
   photo_ver?: number
+  sort_order?: number
 }
 
 export interface Judge {
@@ -53,6 +54,7 @@ export interface AdminSnapshot {
   candidates: Candidate[]
   judges: Judge[]
   faculty_links: FacultyLink[]
+  orders?: Record<string, string[]>
   scores: ScoreRow[]
   submissions: Submission[]
   server_time: string
@@ -64,6 +66,8 @@ export interface JudgeSnapshot {
   candidates: Candidate[]
   scores: Omit<ScoreRow, 'judge_id'>[]
   submissions: { round: RoundId; submitted_at: string }[]
+  /** Per-segment candidate running order (candidate ids). Missing = default order. */
+  orders?: Record<string, string[]>
 }
 
 export interface Session {

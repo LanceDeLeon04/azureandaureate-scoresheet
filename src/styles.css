@@ -677,3 +677,14 @@ td:has(.key-actions) { white-space: nowrap; }
   .rubric-scrim { display: block; position: fixed; inset: 0; z-index: 85; background: rgba(0,19,61,.45); }
   .rubric.closed .rubric-tab { border-radius: 12px 0 0 12px; box-shadow: inset 3px 0 0 var(--gold-500); }
 }
+
+.drag-cell { white-space: nowrap; width: 1%; }
+.drag-handle { cursor: grab; touch-action: none; border: 0; background: var(--blue-50); color: var(--blue-700); border-radius: 8px; width: 30px; height: 30px; font-weight: 900; letter-spacing: -.15em; line-height: 1; vertical-align: middle; }
+.drag-handle:active { cursor: grabbing; background: var(--gold-200); }
+.drag-handle:focus-visible { outline: 3px solid var(--gold-500); }
+.seq { display: inline-block; min-width: 1.5rem; margin-left: .4rem; font-weight: 800; color: var(--ink-dim); }
+
+.seq-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin: .4rem 0 .3rem; }
+.seq-tab { position: relative; font: inherit; font-size: .8rem; font-weight: 700; padding: .35rem .75rem; color: var(--blue-700); background: var(--blue-50); border: 1px solid var(--line); border-radius: 99px; cursor: pointer; }
+.seq-tab.on { color: #fff; background: var(--blue-700); border-color: var(--blue-700); box-shadow: inset 0 -2px 0 var(--gold-500); }
+.seq-tab i { display: inline-block; width: 7px; height: 7px; margin-left: .4rem; border-radius: 50%; background: var(--gold-500); vertical-align: middle; }

@@ -21,6 +21,7 @@ create table if not exists public.scs_pageant_settings (
 create table if not exists public.scs_pageant_candidates (
   id                   uuid primary key default gen_random_uuid(),
   number               int  not null,  -- unique per gender: Mr. 1 and Ms. 1 may both exist
+  sort_order           int  not null default 0,  -- admin-defined running order (drag & drop)
   name                 text not null,
   gender               text not null check (gender in ('Mr','Ms')),
   program              text,
@@ -75,6 +76,12 @@ create table if not exists public.scs_pageant_sessions (
 alter table public.scs_pageant_candidates drop constraint if exists scs_pageant_candidates_number_key;
 create unique index if not exists scs_pageant_candidates_gender_number_uq on public.scs_pageant_candidates (gender, number);
 
+-- Admin-defined candidate sequence (older installs: add the column and seed it from gender/number once).
+alter table public.scs_pageant_candidates add column if not exists sort_order int not null default 0;
+update public.scs_pageant_candidates c set sort_order = s.rn
+from (select id, row_number() over (order by gender, number) rn from public.scs_pageant_candidates) s
+where c.id = s.id and not exists (select 1 from public.scs_pageant_candidates where sort_order <> 0);
+
 -- Faculty Choice: one single-use voting link per faculty member (admin enters the name only).
 create table if not exists public.scs_pageant_faculty_links (
   id           uuid primary key default gen_random_uuid(),
@@ -85,6 +92,14 @@ create table if not exists public.scs_pageant_faculty_links (
   used_at      timestamptz,
   created_at   timestamptz not null default now()
 );
+
+-- Per-part running order: each segment (Production, Business Formal, ...) can have its own candidate sequence.
+create table if not exists public.scs_pageant_segment_orders (
+  segment       text primary key check (segment in ('production','formal','casual','qa','posture','photogenic')),
+  candidate_ids uuid[] not null
+);
+alter table public.scs_pageant_segment_orders enable row level security;
+revoke all on table public.scs_pageant_segment_orders from anon, authenticated;
 
 -- ---------- Lock the tables down -------------------------------------
 alter table public.scs_pageant_settings    enable row level security;
@@ -245,7 +260,7 @@ begin
         'id', c.id, 'number', c.number, 'name', c.name, 'gender', c.gender,
         'program', c.program, 'year_level', c.year_level, 'is_finalist', c.is_finalist,
         'photo_ver', c.photo_ver
-      ) order by c.gender, c.number) from scs_pageant_candidates c), '[]'::jsonb),
+      ) order by c.sort_order, c.gender, c.number) from scs_pageant_candidates c), '[]'::jsonb),
     'scores', coalesce((
       select jsonb_agg(jsonb_build_object(
         'candidate_id', s.candidate_id, 'segment', s.segment,
@@ -253,7 +268,8 @@ begin
       from scs_pageant_scores s where s.judge_id = v_judge), '[]'::jsonb),
     'submissions', coalesce((
       select jsonb_agg(jsonb_build_object('round', round, 'submitted_at', submitted_at))
-      from scs_pageant_submissions where judge_id = v_judge), '[]'::jsonb)
+      from scs_pageant_submissions where judge_id = v_judge), '[]'::jsonb),
+    'orders', coalesce((select jsonb_object_agg(o.segment, to_jsonb(o.candidate_ids)) from scs_pageant_segment_orders o), '{}'::jsonb)
   );
 end $$;
 
@@ -360,8 +376,9 @@ begin
     'candidates', coalesce((
       select jsonb_agg((to_jsonb(c) - 'photo') || jsonb_build_object('faculty_choice_votes',
         (select count(*) from scs_pageant_faculty_links f where f.mister_id = c.id or f.miss_id = c.id))
-        order by c.gender, c.number) from scs_pageant_candidates c), '[]'::jsonb),
+        order by c.sort_order, c.gender, c.number) from scs_pageant_candidates c), '[]'::jsonb),
     'judges', coalesce((select jsonb_agg((to_jsonb(j) - 'photo') order by j.created_at) from scs_pageant_judges j), '[]'::jsonb),
+    'orders', coalesce((select jsonb_object_agg(o.segment, to_jsonb(o.candidate_ids)) from scs_pageant_segment_orders o), '{}'::jsonb),
     'faculty_links', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', f.id, 'faculty_name', f.faculty_name, 'link_token', f.link_token,
@@ -386,9 +403,10 @@ declare v_id uuid;
 begin
   perform scs_pageant_require_admin(p_token);
   if nullif(p->>'id','') is null then
-    insert into scs_pageant_candidates (number, name, gender, program, year_level)
+    insert into scs_pageant_candidates (number, name, gender, program, year_level, sort_order)
     values ((p->>'number')::int, trim(p->>'name'), p->>'gender',
-            nullif(trim(p->>'program'),''), nullif(trim(p->>'year_level'),''))
+            nullif(trim(p->>'program'),''), nullif(trim(p->>'year_level'),''),
+            coalesce((select max(sort_order) from scs_pageant_candidates), 0) + 1)
     returning id into v_id;
   else
     v_id := (p->>'id')::uuid;
@@ -400,6 +418,29 @@ begin
   return v_id;
 exception when unique_violation then
   raise exception '% % already exists. Choose another number.', case when p->>'gender' = 'Mr' then 'Mr.' else 'Ms.' end, p->>'number';
+end $$;
+
+-- Admin: set the running order of candidates (array of candidate ids, first = first on stage).
+create or replace function public.scs_pageant_admin_reorder_candidates(p_token text, p_ids uuid[])
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform scs_pageant_require_admin(p_token);
+  update scs_pageant_candidates c set sort_order = o.ord
+  from unnest(p_ids) with ordinality as o(id, ord)
+  where c.id = o.id;
+end $$;
+
+-- Admin: set (or clear, with an empty array) the running order for one segment.
+create or replace function public.scs_pageant_admin_set_segment_order(p_token text, p_segment text, p_ids uuid[])
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  perform scs_pageant_require_admin(p_token);
+  if coalesce(array_length(p_ids, 1), 0) = 0 then
+    delete from scs_pageant_segment_orders where segment = p_segment;
+  else
+    insert into scs_pageant_segment_orders (segment, candidate_ids) values (p_segment, p_ids)
+    on conflict (segment) do update set candidate_ids = excluded.candidate_ids;
+  end if;
 end $$;
 
 create or replace function public.scs_pageant_admin_delete_candidate(p_token text, p_id uuid)
@@ -585,7 +626,7 @@ begin
       select jsonb_agg(jsonb_build_object(
         'id', c.id, 'number', c.number, 'name', c.name, 'gender', c.gender,
         'program', c.program, 'year_level', c.year_level, 'photo_ver', c.photo_ver
-      ) order by c.gender, c.number) from scs_pageant_candidates c), '[]'::jsonb),
+      ) order by c.sort_order, c.gender, c.number) from scs_pageant_candidates c), '[]'::jsonb),
     'photos', coalesce((select jsonb_object_agg(id::text, photo) from scs_pageant_candidates where photo is not null), '{}'::jsonb)
   );
 end $$;
@@ -639,3 +680,5 @@ grant execute on function public.scs_pageant_admin_create_faculty_link(text, tex
 grant execute on function public.scs_pageant_admin_reset_faculty_link(text, uuid)      to anon, authenticated;
 grant execute on function public.scs_pageant_faculty_info(text)                        to anon, authenticated;
 grant execute on function public.scs_pageant_faculty_vote(text, uuid, uuid)            to anon, authenticated;
+grant execute on function public.scs_pageant_admin_reorder_candidates(text, uuid[]) to anon, authenticated;
+grant execute on function public.scs_pageant_admin_set_segment_order(text, text, uuid[]) to anon, authenticated;

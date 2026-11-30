@@ -3,6 +3,7 @@ import { judgeSnapshot, saveScores, submitRound, ApiError, type SaveRow } from '
 import { candNo, GENDER_LABEL, ROUNDS, SEGMENTS, SEGMENT_ORDER, criteriaCount, type Gender, type RoundId, type SegmentId } from '../lib/config'
 import type { Candidate, JudgeSnapshot, Session } from '../lib/types'
 import { fmt } from '../lib/scoring'
+import { applyOrder } from '../lib/order'
 import { Avatar } from './Photo'
 import { photoSig, usePhotos } from '../lib/usePhotos'
 import { Empty, Hero, Pill, ProgressBar, Tabs, TopBar } from './ui'
@@ -165,6 +166,8 @@ export default function JudgeApp({ session, onSignOut }: { session: Session; onS
   const isOpen = (r: RoundId) => settings[ROUNDS[r].settingKey] === 'true'
   const isSubmitted = (r: RoundId) => !!snap?.submissions.some((s) => s.round === r)
   const scopeFor = (r: RoundId): Candidate[] => (r === 'round2' ? cands.filter((c) => c.is_finalist) : cands)
+  // each part (segment) can have its own running order, set by the admin
+  const seqFor = (list: Candidate[], seg: SegmentId): Candidate[] => applyOrder(list, snap?.orders?.[seg])
 
   const progress = useMemo(() => {
     const out = {} as Record<RoundId, { have: number; need: number }>
@@ -192,7 +195,7 @@ export default function JudgeApp({ session, onSignOut }: { session: Session; onS
   const open = isOpen(round)
   const submitted = isSubmitted(round)
   const locked = !open || submitted
-  const scope = scopeFor(round)
+  const scope = seqFor(scopeFor(round), tab)
   const prog = progress[round]
   const complete = prog.need > 0 && prog.have === prog.need
 

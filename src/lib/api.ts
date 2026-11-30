@@ -45,6 +45,10 @@ export const submitRound = (token: string, round: RoundId) =>
 
 // ---- admin
 export const adminSnapshot = (token: string) => rpc<AdminSnapshot>('admin_snapshot', { p_token: token })
+export const adminReorderCandidates = (token: string, ids: string[]) =>
+  rpc<void>('admin_reorder_candidates', { p_token: token, p_ids: ids })
+export const adminSetSegmentOrder = (token: string, segment: string, ids: string[]) =>
+  rpc<void>('admin_set_segment_order', { p_token: token, p_segment: segment, p_ids: ids })
 export const adminSaveCandidate = (
   token: string,
   c: { id?: string; number: number; name: string; gender: string; program?: string; year_level?: string },

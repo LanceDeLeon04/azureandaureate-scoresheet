@@ -67,3 +67,7 @@ Special Awards. Links are never deleted: **Reset** clears a faculty member's vot
 - **Rubric panel:** every scoresheet has a collapsible **Rubric** panel on the side (criteria, attire/basis, weight, 0–10 scoring guide). It remembers open/closed per device; on phones it slides over from the right. Edit the wording in `src/lib/config.ts` (`SCORING_GUIDE`, and each criterion's `hint`).
 
 **Candidate numbers** are unique per category, so Mr. 1 and Ms. 1 can both exist (numbers are shown as "Mr. 1" / "Ms. 1" wherever both categories appear together). Existing installs: re-run `supabase/schema.sql` to relax the old global-unique rule.
+
+**Running order:** Admin → Candidates → drag the ⋮⋮ handle to sequence candidates in any order (not tied to the number). The order is used on the judges' lists and gallery, results tables and the faculty voting page. "Reset to number order" restores Mister-then-Miss by number. Existing installs: re-run `supabase/schema.sql` (adds the `sort_order` column and seeds it once).
+
+**Per-part sequence:** in Admin → Candidates, choose *Sequence for* Default / Production / Business Formal / Casual / Q&A / Posture / Photogenic and drag to give that part its own running order (a gold dot marks parts with a custom order; *Use default order* removes it). Judges see each part in its own order. Re-run `supabase/schema.sql` on existing installs.

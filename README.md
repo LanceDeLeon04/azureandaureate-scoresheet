@@ -31,19 +31,19 @@ Security: RLS is on with no policies, so the anon key can't read or write tables
 
 ## Rubric implemented
 
-- **Round 1 (all 10)**: Production 30% · Casual 30% · Formal 40%
+- **Round 1 (all 10)**: Production 30% · Business Formal 40% · Casual 30% (in that order)
 - **Round 2 (Top 3 Mr. + Top 3 Ms.)**: Q&A 90% · Posture & Elegance 10% — Round 1 scores are **not** carried over
 - Criteria per segment are exactly those in §7.3; each criterion is scored 0–10 and **equally weighted**; the segment score = average × 10 (0–100). The rulebook gives no per-criterion weights — change them in `src/lib/scoring.ts` if the committee decides otherwise.
 - Mr. and Ms. are ranked separately. If a category has ≤ 3 candidates, all advance.
-- Ties — Round 1: Formal → Casual → avg of judges' ranks. Round 2: avg of judges' ranks in Q&A → Round 1 total. Unresolved ties are flagged "tie".
+- Ties — Round 1: Business Formal → Casual → avg of judges' ranks. Round 2: avg of judges' ranks in Q&A → Round 1 total. Unresolved ties are flagged "tie".
 - Titles: Mr. Aurum / Miss Aureate 2026 + First / Second Runner-Up.
-- Special awards: Production, Casual, Formal, Most Eloquent (Q&A) computed per category; Photogenic is a judge-scored tab (pictorial); People's Choice takes a tally entered by the admin; **Faculty Choice** is counted automatically from single-use faculty voting links (below).
+- Special awards: Production, Business Formal, Casual, Most Eloquent (Q&A) computed per category; Photogenic is a judge-scored tab (pictorial); People's Choice takes a tally entered by the admin; **Faculty Choice** is counted automatically from single-use faculty voting links (below).
 
 Weights live in `src/lib/config.ts` (`R1_WEIGHTS`, `R2_WEIGHTS`) — if the committee/Dean adjusts them (§7.2), edit there.
 
 ## Event-day flow
 
-1. Admin opens **Round 1** → judges score Production, Casual, Formal (autosaves) → each judge **Submits**.
+1. Admin opens **Round 1** → judges score Production, Business Formal, Casual (autosaves) → each judge **Submits**.
 2. Admin: Round 1 tab → **Advance Top 3 per category** (or tick finalists manually) → open **Round 2**.
 3. Judges score Q&A and Posture → Submit. Round 2 tab shows final standings and titles.
 4. Use *Print* on any results page. Settings → *Delete all scores* wipes test data before the event.

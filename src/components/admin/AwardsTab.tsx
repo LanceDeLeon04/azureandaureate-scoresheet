@@ -21,7 +21,7 @@ const AWARDS: AwardDef[] = [
   { name: 'Photogenic Award', set: '2nd set · 3:20 PM', source: 'Pictorial (judges’ photogenic score)', seg: 'photogenic' },
   { name: 'Best in Casual Wear', set: '2nd set · 3:20 PM', source: 'Casual Wear score', seg: 'casual' },
   { name: 'Faculty Choice Award', set: '2nd set · 3:20 PM', source: 'Faculty voting links (auto-tallied)', votes: 'faculty_choice_votes' },
-  { name: 'Best in Formal Wear', set: 'Last set · 5:10 PM', source: 'Formal Wear score', seg: 'formal' },
+  { name: 'Best in Business Formal', set: 'Last set · 5:10 PM', source: 'Business Formal score', seg: 'formal' },
   { name: 'Most Eloquent', set: 'Last set · 5:10 PM', source: 'Q&A score (finalists)', seg: 'qa', finalistsOnly: true },
 ]
 

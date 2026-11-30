@@ -54,7 +54,7 @@ for (const j of judges) {
 idx = buildIndex(rows)
 const t = rankRound1(idx, judges, mr.slice(0, 2))
 assert.ok(Math.abs(t[0].total! - t[1].total!) < 1e-6, 'totals tie')
-assert.equal(t[0].cand.id, 'm2', 'higher Formal Wear wins the tie')
+assert.equal(t[0].cand.id, 'm2', 'higher Business Formal wins the tie')
 assert.equal(t[0].tied, false, 'resolved by tie-break, not flagged unresolved')
 
 // Round 2: 90% Q&A + 10% Posture; Round 1 not carried over

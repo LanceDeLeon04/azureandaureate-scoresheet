@@ -5,12 +5,40 @@ export function Tabs<T extends string>({
   value,
   onChange,
   className = '',
+  fit = false,
 }: {
   tabs: { id: T; label: ReactNode; badge?: ReactNode; group?: string }[]
   value: T
   onChange: (v: T) => void
   className?: string
+  /** One-row layout that never scrolls: tabs share the width, grouped under small round labels. */
+  fit?: boolean
 }) {
+  if (fit) {
+    const blocks: { group?: string; items: typeof tabs }[] = []
+    for (const t of tabs) {
+      const last = blocks[blocks.length - 1]
+      if (last && last.group === t.group) last.items.push(t)
+      else blocks.push({ group: t.group, items: [t] })
+    }
+    return (
+      <div className={`tabs fit ${className}`} role="tablist">
+        {blocks.map((b, i) => (
+          <div key={i} className="fit-block" style={{ flex: b.items.length }}>
+            {b.group && <span className="fit-label">{b.group}</span>}
+            <div className="fit-row">
+              {b.items.map((t) => (
+                <button key={t.id} role="tab" aria-selected={value === t.id} className={`tab ${value === t.id ? 'on' : ''}`} onClick={() => onChange(t.id)}>
+                  <span className="fit-text">{t.label}</span>
+                  {t.badge !== undefined && <span className="tab-badge">{t.badge}</span>}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    )
+  }
   return (
     <div className={`tabs ${className}`} role="tablist">
       {tabs.map((t, i) => {

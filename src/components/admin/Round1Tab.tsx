@@ -39,8 +39,8 @@ export default function Round1Tab({ ctx }: { ctx: AdminCtx }) {
   const tabs = [
     { id: 'overall' as Sub, label: 'Overall (weighted)' },
     { id: 'production' as Sub, label: `Production ${R1_WEIGHTS.production}%` },
+    { id: 'formal' as Sub, label: `Business Formal ${R1_WEIGHTS.formal}%` },
     { id: 'casual' as Sub, label: `Casual ${R1_WEIGHTS.casual}%` },
-    { id: 'formal' as Sub, label: `Formal ${R1_WEIGHTS.formal}%` },
   ]
 
   return (
@@ -56,8 +56,8 @@ export default function Round1Tab({ ctx }: { ctx: AdminCtx }) {
       </div>
 
       <div className="scale-note">
-        Round 1 = Production {R1_WEIGHTS.production}% + Casual Wear {R1_WEIGHTS.casual}% + Formal Wear {R1_WEIGHTS.formal}%. Ties for a Top&nbsp;3 slot are broken by
-        higher Formal Wear, then higher Casual Wear, then the best average of the judges’ ranks. Mr. and Ms. are ranked separately.
+        Round 1 = Production {R1_WEIGHTS.production}% + Business Formal {R1_WEIGHTS.formal}% + Casual Wear {R1_WEIGHTS.casual}%. Ties for a Top&nbsp;3 slot are broken by
+        higher Business Formal, then higher Casual Wear, then the best average of the judges’ ranks. Mr. and Ms. are ranked separately.
         {judges.length === 0 && ' (No active judges yet.)'}
       </div>
 
@@ -79,8 +79,8 @@ export default function Round1Tab({ ctx }: { ctx: AdminCtx }) {
                       <th>No.</th>
                       <th>Candidate</th>
                       <th className="num-col">{SEGMENTS.production.short}</th>
-                      <th className="num-col">{SEGMENTS.casual.short}</th>
                       <th className="num-col">{SEGMENTS.formal.short}</th>
+                      <th className="num-col">{SEGMENTS.casual.short}</th>
                       <th className="num-col">Total</th>
                       <th className="num-col" title="Average of the judges’ ranks (tie-breaker)">Avg rank</th>
                       <th className="num-col">Judges</th>
@@ -96,8 +96,8 @@ export default function Round1Tab({ ctx }: { ctx: AdminCtx }) {
                           <span className="name-cell"><Avatar src={ctx.photos.candidates[r.cand.id]} name={r.cand.name} size={28} />{r.cand.name} {r.tied && <Pill tone="warn">tie</Pill>}</span>
                         </td>
                         <td className="num-col">{fmt(r.production)}</td>
-                        <td className="num-col">{fmt(r.casual)}</td>
                         <td className="num-col">{fmt(r.formal)}</td>
+                        <td className="num-col">{fmt(r.casual)}</td>
                         <td className="num-col strong">{fmt(r.total)}</td>
                         <td className="num-col">{fmt(r.avgRank, 2)}</td>
                         <td className="num-col">

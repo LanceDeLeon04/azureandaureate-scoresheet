@@ -265,7 +265,7 @@ export default function JudgeApp({ session, onSignOut }: { session: Session; onS
             <Hero kicker="Judges’ Scoring Room" />
             {error && <div className="alert error">{error}</div>}
 
-            <Tabs tabs={tabs} value={tab} onChange={(t) => { setOpenId(null); setTab(t) }} />
+            <Tabs fit tabs={tabs} value={tab} onChange={(t) => { setOpenId(null); setTab(t) }} />
 
             <section className="segment-head">
               <div>

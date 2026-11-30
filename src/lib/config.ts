@@ -35,6 +35,20 @@ export const SEGMENTS: Record<SegmentId, SegmentDef> = {
       { id: 'creativity', label: 'Creativity', hint: 'Originality and concept' },
     ],
   },
+  formal: {
+    id: 'formal',
+    label: 'Business Formal',
+    short: 'Business Formal',
+    round: 'round1',
+    attire: 'Business formal that represents the SCS profession (IT, IS, CS)',
+    criteria: [
+      { id: 'professionalism', label: 'Professionalism', hint: 'Looks like a polished IT / IS / CS professional' },
+      { id: 'poise', label: 'Poise', hint: 'Composure and bearing' },
+      { id: 'confidence', label: 'Confidence', hint: 'Self-assurance' },
+      { id: 'polish_fit', label: 'Polish & Fit of Attire', hint: 'Fit and finish of the business formal outfit' },
+      { id: 'overall_impact', label: 'Overall Impact', hint: 'Lasting impression' },
+    ],
+  },
   casual: {
     id: 'casual',
     label: 'Casual Wear',
@@ -46,20 +60,6 @@ export const SEGMENTS: Record<SegmentId, SegmentDef> = {
       { id: 'confidence', label: 'Confidence', hint: 'Self-assurance on the runway' },
       { id: 'personality', label: 'Personality', hint: 'Character that comes through' },
       { id: 'stage_presence', label: 'Stage Presence', hint: 'Command of the stage' },
-    ],
-  },
-  formal: {
-    id: 'formal',
-    label: 'Formal Wear (Business Formal)',
-    short: 'Formal',
-    round: 'round1',
-    attire: 'Business formal that represents the SCS profession (IT, IS, CS)',
-    criteria: [
-      { id: 'professionalism', label: 'Professionalism', hint: 'Looks like a polished IT / IS / CS professional' },
-      { id: 'poise', label: 'Poise', hint: 'Composure and bearing' },
-      { id: 'confidence', label: 'Confidence', hint: 'Self-assurance' },
-      { id: 'polish_fit', label: 'Polish & Fit of Attire', hint: 'Fit and finish of the business formal outfit' },
-      { id: 'overall_impact', label: 'Overall Impact', hint: 'Lasting impression' },
     ],
   },
   qa: {
@@ -97,10 +97,10 @@ export const SEGMENTS: Record<SegmentId, SegmentDef> = {
   },
 }
 
-export const SEGMENT_ORDER: SegmentId[] = ['production', 'casual', 'formal', 'qa', 'posture', 'photogenic']
+export const SEGMENT_ORDER: SegmentId[] = ['production', 'formal', 'casual', 'qa', 'posture', 'photogenic']
 
 export const ROUNDS: Record<RoundId, { label: string; segments: SegmentId[]; settingKey: string }> = {
-  round1: { label: 'Round 1 · Preliminary', segments: ['production', 'casual', 'formal'], settingKey: 'round1_open' },
+  round1: { label: 'Round 1 · Preliminary', segments: ['production', 'formal', 'casual'], settingKey: 'round1_open' },
   round2: { label: 'Round 2 · Final', segments: ['qa', 'posture'], settingKey: 'round2_open' },
   photogenic: { label: 'Photogenic', segments: ['photogenic'], settingKey: 'photogenic_open' },
 }

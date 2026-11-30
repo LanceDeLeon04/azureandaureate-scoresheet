@@ -1,4 +1,4 @@
-import { SEGMENTS, type Gender, type SegmentId } from '../../lib/config'
+import { SEGMENTS, type Gender, type SegmentId, candNo } from '../../lib/config'
 import { fmt, rankSegment } from '../../lib/scoring'
 import type { Candidate } from '../../lib/types'
 import type { AdminCtx } from '../adminTypes'
@@ -41,7 +41,7 @@ export default function SegmentTable({
           {rows.map((r, i) => (
             <tr key={r.cand.id} className={i < highlightTop && r.score !== null ? 'hl' : ''}>
               <td>{r.score === null ? '—' : rankMedal(r.rank)}</td>
-              <td>{r.cand.number}</td>
+              <td>{candNo(r.cand)}</td>
               <td>
                 <span className="name-cell"><Avatar src={ctx.photos.candidates[r.cand.id]} name={r.cand.name} size={28} />{r.cand.name} {r.tied && <Pill tone="warn">tie</Pill>}</span>
               </td>

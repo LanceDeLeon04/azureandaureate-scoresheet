@@ -1,3 +1,4 @@
+import { candNo } from '../../lib/config'
 import { useState } from 'react'
 import { adminCreateFacultyLink, adminResetFacultyLink } from '../../lib/api'
 import { downloadFacultyLinksPdf } from '../../lib/facultyPdf'
@@ -68,12 +69,12 @@ export default function FacultyTab({ ctx }: { ctx: AdminCtx }) {
 
   const label = (id: string | null) => {
     const c = id ? byId.get(id) : undefined
-    return c ? `#${c.number} ${c.name}` : '—'
+    return c ? `${candNo(c)} ${c.name}` : '—'
   }
 
   const tally = cands
     .map((c) => ({ c, n: c.faculty_choice_votes ?? 0 }))
-    .sort((a, b) => b.n - a.n || a.c.number - b.c.number)
+    .sort((a, b) => b.n - a.n || a.c.gender.localeCompare(b.c.gender) || a.c.number - b.c.number)
 
   return (
     <div className="stack">
@@ -187,7 +188,7 @@ export default function FacultyTab({ ctx }: { ctx: AdminCtx }) {
               <tbody>
                 {tally.map(({ c, n }) => (
                   <tr key={c.id}>
-                    <td>{c.number}</td>
+                    <td>{candNo(c)}</td>
                     <td>{c.name}</td>
                     <td>{c.gender === 'Mr' ? 'Mr.' : 'Ms.'}</td>
                     <td className="strong">{n}</td>

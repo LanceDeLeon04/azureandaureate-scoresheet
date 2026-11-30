@@ -1,3 +1,4 @@
+import { candNo } from '../../lib/config'
 import { useState } from 'react'
 import { adminSetVotes } from '../../lib/api'
 import type { Gender, SegmentId } from '../../lib/config'
@@ -30,7 +31,7 @@ function VoteInput({ ctx, c }: { ctx: AdminCtx; c: Candidate }) {
     const dirty = p !== String(c.people_choice_votes ?? 0)
   return (
     <tr>
-      <td>{c.number}</td>
+      <td>{candNo(c)}</td>
       <td>{c.name}</td>
       <td>{c.gender === 'Mr' ? 'Mr.' : 'Ms.'}</td>
       <td>

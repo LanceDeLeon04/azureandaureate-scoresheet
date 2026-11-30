@@ -1,3 +1,4 @@
+import { candNo } from '../../lib/config'
 import { useState } from 'react'
 import { adminDeleteCandidate, adminSaveCandidate, adminSetPhoto } from '../../lib/api'
 import type { Gender } from '../../lib/config'
@@ -23,8 +24,8 @@ const blank = (n: number): Form => ({ number: String(n), name: '', gender: 'Mr',
 export default function CandidatesTab({ ctx }: { ctx: AdminCtx }) {
   const { cands, token, run, photos } = ctx
   const dialog = useDialog()
-  const nextNo = (cands.reduce((m, c) => Math.max(m, c.number), 0) || 0) + 1
-  const [form, setForm] = useState<Form>(blank(nextNo))
+  const nextNoFor = (g: Gender) => (cands.filter((c) => c.gender === g).reduce((m, c) => Math.max(m, c.number), 0) || 0) + 1
+  const [form, setForm] = useState<Form>(blank(nextNoFor('Mr')))
   const editing = Boolean(form.id)
 
   async function save(e: React.FormEvent) {
@@ -35,7 +36,7 @@ export default function CandidatesTab({ ctx }: { ctx: AdminCtx }) {
       const id = await adminSaveCandidate(token, { id: form.id, number, name: form.name, gender: form.gender, program: form.program, year_level: form.year_level })
       if (form.photo !== undefined) await adminSetPhoto(token, 'candidate', id, form.photo)
     })
-    if (ok) setForm(blank(Math.max(nextNo, number + 1)))
+    if (ok) setForm({ ...blank(number + 1), gender: form.gender })
   }
 
   function edit(c: Candidate) {
@@ -68,7 +69,10 @@ export default function CandidatesTab({ ctx }: { ctx: AdminCtx }) {
           </label>
           <label className="field">
             <span>Category</span>
-            <select value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value as Gender })}>
+            <select value={form.gender} onChange={(e) => {
+              const g = e.target.value as Gender
+              setForm({ ...form, gender: g, number: form.id ? form.number : String(nextNoFor(g)) })
+            }}>
               <option value="Mr">Mr. SCS</option>
               <option value="Ms">Ms. SCS</option>
             </select>
@@ -97,7 +101,7 @@ export default function CandidatesTab({ ctx }: { ctx: AdminCtx }) {
               {editing ? 'Save changes' : 'Add candidate'}
             </button>
             {editing && (
-              <button type="button" className="btn" onClick={() => setForm(blank(nextNo))}>
+              <button type="button" className="btn" onClick={() => setForm(blank(nextNoFor('Mr')))}>
                 Cancel
               </button>
             )}
@@ -127,7 +131,7 @@ export default function CandidatesTab({ ctx }: { ctx: AdminCtx }) {
               <tbody>
                 {cands.map((c) => (
                   <tr key={c.id}>
-                    <td>{c.number}</td>
+                    <td>{candNo(c)}</td>
                     <td><Avatar src={photos.candidates[c.id]} name={c.name} shape="portrait" size={36} /></td>
                     <td>{c.name}</td>
                     <td>{c.gender === 'Mr' ? 'Mr. SCS' : 'Ms. SCS'}</td>

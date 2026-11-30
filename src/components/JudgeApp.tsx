@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { judgeSnapshot, saveScores, submitRound, ApiError, type SaveRow } from '../lib/api'
-import { GENDER_LABEL, ROUNDS, SEGMENTS, SEGMENT_ORDER, criteriaCount, type Gender, type RoundId, type SegmentId } from '../lib/config'
+import { candNo, GENDER_LABEL, ROUNDS, SEGMENTS, SEGMENT_ORDER, criteriaCount, type Gender, type RoundId, type SegmentId } from '../lib/config'
 import type { Candidate, JudgeSnapshot, Session } from '../lib/types'
 import { fmt } from '../lib/scoring'
 import { Avatar } from './Photo'
 import { photoSig, usePhotos } from '../lib/usePhotos'
 import { Empty, Hero, Pill, ProgressBar, Tabs, TopBar } from './ui'
 import { useDialog } from './Dialog'
+import { Lightbox } from './Lightbox'
+import { RubricPanel, useRubricOpen } from './Rubric'
 
 type Scores = Record<string, number>
 const sk = (cand: string, seg: string, crit: string) => `${cand}|${seg}|${crit}`
@@ -60,6 +62,8 @@ export default function JudgeApp({ session, onSignOut }: { session: Session; onS
   const [snap, setSnap] = useState<JudgeSnapshot | null>(null)
   const [scores, setScores] = useState<Scores>({})
   const [tab, setTab] = useState<SegmentId>('production')
+  const [zoomId, setZoomId] = useState<string | null>(null)
+  const [rubricOpen, setRubricOpen] = useRubricOpen()
   const [error, setError] = useState('')
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const [submitting, setSubmitting] = useState(false)
@@ -235,6 +239,10 @@ export default function JudgeApp({ session, onSignOut }: { session: Session; onS
   const sheetDone = !!sheetCand && sheetHave === seg.criteria.length
   const sheetScore = sheetDone ? ((sheetVals as number[]).reduce((a, b) => a + b, 0) / sheetVals.length) * 10 : null
 
+  const lbItems = ordered.map((c) => ({ id: c.id, number: c.number, name: c.name, sub: [c.gender === 'Mr' ? 'Mr. SCS' : 'Ms. SCS', c.program, c.year_level].filter(Boolean).join(' · '), src: photos.candidates[c.id] }))
+  const lbIndex = zoomId ? lbItems.findIndex((i) => i.id === zoomId) : -1
+  const isGallery = tab === 'photogenic'
+
   return (
     <div className="app">
       <TopBar
@@ -259,7 +267,7 @@ export default function JudgeApp({ session, onSignOut }: { session: Session; onS
         }
       />
 
-      <main className="container">
+      <main className={`container ${sheetCand ? 'wide' : ''}`}>
         {!sheetCand && (
           <>
             <Hero kicker="Judges’ Scoring Room" />
@@ -290,6 +298,7 @@ export default function JudgeApp({ session, onSignOut }: { session: Session; onS
         {submitted && <div className="alert good">You submitted this round. Scores are locked. If a correction is needed, ask the admin to reopen your sheet.</div>}
 
         {sheetCand ? (
+          <div className={`sheet-layout ${rubricOpen ? 'with-rubric' : ''}`}>
           <section className="sheet">
             <button className="btn ghost sheet-back" onClick={() => setOpenId(null)}>
               ← All candidates
@@ -297,7 +306,10 @@ export default function JudgeApp({ session, onSignOut }: { session: Session; onS
             <article className={`card cand sheet-card ${sheetDone ? 'done' : ''}`}>
               <header className="sheet-head">
                 <div className="sheet-photo">
-                  <Avatar src={photos.candidates[sheetCand.id]} name={sheetCand.name} shape="portrait" size={84} />
+                  <button type="button" className="photo-zoom" onClick={() => setZoomId(sheetCand.id)} title="Tap to enlarge photo" aria-label={`Enlarge photo of ${sheetCand.name}`}>
+                    <Avatar src={photos.candidates[sheetCand.id]} name={sheetCand.name} shape="portrait" size={isGallery ? 128 : 84} />
+                    <span className="zoom-badge" aria-hidden>⤢</span>
+                  </button>
                   <div className="sheet-no">{sheetCand.number}</div>
                 </div>
                 <div className="cand-meta">
@@ -328,6 +340,8 @@ export default function JudgeApp({ session, onSignOut }: { session: Session; onS
               </div>
             </article>
           </section>
+          <RubricPanel seg={seg} open={rubricOpen} onToggle={setRubricOpen} />
+          </div>
         ) : scope.length === 0 ? (
           <Empty>{round === 'round2' ? 'Finalists have not been announced yet.' : 'No candidates have been added yet.'}</Empty>
         ) : (
@@ -337,6 +351,27 @@ export default function JudgeApp({ session, onSignOut }: { session: Session; onS
             return (
               <section key={g} className="group">
                 <h3 className="group-title">{GENDER_LABEL[g]}</h3>
+                {isGallery ? (
+                  <div className="gallery">
+                    {list.map((c) => {
+                      const v = scores[sk(c.id, tab, seg.criteria[0].id)]
+                      return (
+                        <article key={c.id} className={`gal-card ${v !== undefined ? 'done' : ''}`}>
+                          <button type="button" className="gal-photo" onClick={() => setZoomId(c.id)} aria-label={`Enlarge photo of ${c.name}`}>
+                            <Avatar src={photos.candidates[c.id]} name={c.name} shape="portrait" size={150} />
+                            <span className="roster-no">{c.number}</span>
+                            <span className="zoom-badge" aria-hidden>⤢ Enlarge</span>
+                          </button>
+                          <div className="gal-name">{c.name}</div>
+                          <div className="roster-sub">{[c.program, c.year_level].filter(Boolean).join(' · ') || 'SCS'}</div>
+                          <button className="btn sm gal-score" onClick={() => setOpenId(c.id)}>
+                            {v !== undefined ? `Scored · ${fmt(v * 10, 1)}/100` : 'Score'}
+                          </button>
+                        </article>
+                      )
+                    })}
+                  </div>
+                ) : (
                 <div className="roster">
                   {list.map((c) => {
                     const vals = seg.criteria.map((cr) => scores[sk(c.id, tab, cr.id)])
@@ -368,6 +403,7 @@ export default function JudgeApp({ session, onSignOut }: { session: Session; onS
                     )
                   })}
                 </div>
+                )}
               </section>
             )
           })
@@ -394,17 +430,29 @@ export default function JudgeApp({ session, onSignOut }: { session: Session; onS
         {sheetCand && (
           <div className="submit-bar sheet-bar no-print">
             <button className="btn" disabled={!prevCand} onClick={() => prevCand && setOpenId(prevCand.id)}>
-              ← {prevCand ? `#${prevCand.number}` : 'Prev'}
+              ← {prevCand ? candNo(prevCand) : 'Prev'}
             </button>
             <button className="btn primary" onClick={() => setOpenId(null)}>
               Done · {sheetHave}/{seg.criteria.length}
             </button>
             <button className="btn" disabled={!nextCand} onClick={() => nextCand && setOpenId(nextCand.id)}>
-              {nextCand ? `#${nextCand.number}` : 'Next'} →
+              {nextCand ? candNo(nextCand) : 'Next'} →
             </button>
           </div>
         )}
       </main>
+      {lbIndex >= 0 && (
+        <Lightbox
+          items={lbItems}
+          index={lbIndex}
+          onIndex={(i) => setZoomId(lbItems[i].id)}
+          onClose={() => setZoomId(null)}
+          onScore={(id) => {
+            setZoomId(null)
+            setOpenId(id)
+          }}
+        />
+      )}
     </div>
   )
 }

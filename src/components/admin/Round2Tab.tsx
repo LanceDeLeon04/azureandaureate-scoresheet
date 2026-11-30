@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { R1_WEIGHTS, R2_WEIGHTS, SEGMENTS, TITLES, type Gender } from '../../lib/config'
+import { R1_WEIGHTS, R2_WEIGHTS, SEGMENTS, TITLES, type Gender, candNo } from '../../lib/config'
 import { fmt, judgeWeightedTotal, mean, rankRound2 } from '../../lib/scoring'
 import type { AdminCtx } from '../adminTypes'
 import { Empty, Pill, Tabs, rankMedal } from '../ui'
@@ -77,7 +77,7 @@ export default function Round2Tab({ ctx }: { ctx: AdminCtx }) {
                       {rankRound2(idx, judges, group, r1Totals, TITLES[g]).map((r) => (
                         <tr key={r.cand.id} className={r.rank === 1 && r.total !== null ? 'hl' : ''}>
                           <td>{r.total === null ? '—' : rankMedal(r.rank)}</td>
-                          <td>{r.cand.number}</td>
+                          <td>{candNo(r.cand)}</td>
                           <td>
                             <span className="name-cell"><Avatar src={ctx.photos.candidates[r.cand.id]} name={r.cand.name} size={28} />{r.cand.name} {r.tied && <Pill tone="warn">tie</Pill>}</span>
                           </td>

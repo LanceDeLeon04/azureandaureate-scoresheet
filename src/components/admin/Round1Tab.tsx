@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { adminSetFinalists } from '../../lib/api'
-import { ADVANCE_PER_CATEGORY, R1_WEIGHTS, SEGMENTS, type Gender } from '../../lib/config'
+import { ADVANCE_PER_CATEGORY, R1_WEIGHTS, SEGMENTS, type Gender, candNo } from '../../lib/config'
 import { fmt, rankRound1, suggestedFinalists } from '../../lib/scoring'
 import type { AdminCtx } from '../adminTypes'
 import { Empty, Pill, Tabs, rankMedal } from '../ui'
@@ -91,7 +91,7 @@ export default function Round1Tab({ ctx }: { ctx: AdminCtx }) {
                     {rankRound1(idx, judges, group).map((r) => (
                       <tr key={r.cand.id} className={r.advancing ? 'hl' : ''}>
                         <td>{r.total === null ? '—' : rankMedal(r.rank)}</td>
-                        <td>{r.cand.number}</td>
+                        <td>{candNo(r.cand)}</td>
                         <td>
                           <span className="name-cell"><Avatar src={ctx.photos.candidates[r.cand.id]} name={r.cand.name} size={28} />{r.cand.name} {r.tied && <Pill tone="warn">tie</Pill>}</span>
                         </td>

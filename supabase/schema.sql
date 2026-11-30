@@ -20,7 +20,7 @@ create table if not exists public.scs_pageant_settings (
 
 create table if not exists public.scs_pageant_candidates (
   id                   uuid primary key default gen_random_uuid(),
-  number               int  not null unique,
+  number               int  not null,  -- unique per gender: Mr. 1 and Ms. 1 may both exist
   name                 text not null,
   gender               text not null check (gender in ('Mr','Ms')),
   program              text,
@@ -70,6 +70,10 @@ create table if not exists public.scs_pageant_sessions (
   judge_id   uuid references public.scs_pageant_judges(id) on delete cascade,
   expires_at timestamptz not null
 );
+
+-- Candidate numbers are unique per category (Mr. 1 and Ms. 1 are allowed). Upgrades older installs.
+alter table public.scs_pageant_candidates drop constraint if exists scs_pageant_candidates_number_key;
+create unique index if not exists scs_pageant_candidates_gender_number_uq on public.scs_pageant_candidates (gender, number);
 
 -- Faculty Choice: one single-use voting link per faculty member (admin enters the name only).
 create table if not exists public.scs_pageant_faculty_links (
@@ -241,7 +245,7 @@ begin
         'id', c.id, 'number', c.number, 'name', c.name, 'gender', c.gender,
         'program', c.program, 'year_level', c.year_level, 'is_finalist', c.is_finalist,
         'photo_ver', c.photo_ver
-      ) order by c.number) from scs_pageant_candidates c), '[]'::jsonb),
+      ) order by c.gender, c.number) from scs_pageant_candidates c), '[]'::jsonb),
     'scores', coalesce((
       select jsonb_agg(jsonb_build_object(
         'candidate_id', s.candidate_id, 'segment', s.segment,
@@ -356,7 +360,7 @@ begin
     'candidates', coalesce((
       select jsonb_agg((to_jsonb(c) - 'photo') || jsonb_build_object('faculty_choice_votes',
         (select count(*) from scs_pageant_faculty_links f where f.mister_id = c.id or f.miss_id = c.id))
-        order by c.number) from scs_pageant_candidates c), '[]'::jsonb),
+        order by c.gender, c.number) from scs_pageant_candidates c), '[]'::jsonb),
     'judges', coalesce((select jsonb_agg((to_jsonb(j) - 'photo') order by j.created_at) from scs_pageant_judges j), '[]'::jsonb),
     'faculty_links', coalesce((
       select jsonb_agg(jsonb_build_object(
@@ -394,6 +398,8 @@ begin
     where id = v_id;
   end if;
   return v_id;
+exception when unique_violation then
+  raise exception '% % already exists. Choose another number.', case when p->>'gender' = 'Mr' then 'Mr.' else 'Ms.' end, p->>'number';
 end $$;
 
 create or replace function public.scs_pageant_admin_delete_candidate(p_token text, p_id uuid)
@@ -579,7 +585,7 @@ begin
       select jsonb_agg(jsonb_build_object(
         'id', c.id, 'number', c.number, 'name', c.name, 'gender', c.gender,
         'program', c.program, 'year_level', c.year_level, 'photo_ver', c.photo_ver
-      ) order by c.number) from scs_pageant_candidates c), '[]'::jsonb),
+      ) order by c.gender, c.number) from scs_pageant_candidates c), '[]'::jsonb),
     'photos', coalesce((select jsonb_object_agg(id::text, photo) from scs_pageant_candidates where photo is not null), '{}'::jsonb)
   );
 end $$;

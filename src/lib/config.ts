@@ -127,3 +127,23 @@ export const GENDER_LABEL: Record<Gender, string> = { Mr: 'Mr. SCS candidates', 
 
 export const criteriaCount = (round: RoundId): number =>
   ROUNDS[round].segments.reduce((n, s) => n + SEGMENTS[s].criteria.length, 0)
+
+// ---- Rubric shown to judges on the scoresheet (edit freely; display only, does not affect scoring) ----
+export const SCORING_GUIDE: { range: string; label: string; note: string }[] = [
+  { range: '9 – 10', label: 'Outstanding', note: 'Exceptional; sets the standard for the segment' },
+  { range: '8 – 8.9', label: 'Excellent', note: 'Strong, polished, very few lapses' },
+  { range: '7 – 7.9', label: 'Very good', note: 'Solid and consistent with minor lapses' },
+  { range: '6 – 6.9', label: 'Good', note: 'Meets expectations; room to improve' },
+  { range: '5 – 5.9', label: 'Satisfactory', note: 'Acceptable but unremarkable' },
+  { range: '0 – 4.9', label: 'Needs improvement', note: 'Noticeable weaknesses or missed requirements' },
+]
+
+/** Human-readable weight of a segment in the overall results. */
+export function segmentWeightNote(id: SegmentId): string {
+  if (id === 'production' || id === 'formal' || id === 'casual') return `${R1_WEIGHTS[id]}% of the Round 1 total`
+  if (id === 'qa' || id === 'posture') return `${R2_WEIGHTS[id]}% of the Round 2 total`
+  return 'Scored on its own for the Photogenic Award'
+}
+
+/** Display label for a candidate number, unique across categories: "Mr. 1", "Ms. 1". */
+export const candNo = (c: { gender: Gender; number: number }) => `${c.gender === 'Mr' ? 'Mr.' : 'Ms.'} ${c.number}`

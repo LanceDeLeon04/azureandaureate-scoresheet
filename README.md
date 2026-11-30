@@ -61,3 +61,9 @@ Admin → **Faculty Choice** tab → type a faculty member's name → **Generate
 (`/?faculty=<token>`) to them. They open it (no sign-in), pick **1 Mister + 1 Miss**, confirm and submit. The link is then locked —
 a second visit shows "already used", and the server enforces this atomically. The admin sees who has voted and for whom; tallies flow into
 Special Awards. Links are never deleted: **Reset** clears a faculty member's vote and status so the same link works again ("Delete all scores" in Settings resets every link's vote and keeps the links). **Existing installs:** re-run `supabase/schema.sql` (idempotent).
+
+## Judge screen extras
+- **Photogenic tab:** candidates show as a photo gallery. Tap a photo (or **Enlarge**) to open a full-screen viewer with ← / → to browse, **Zoom in**, and **Score this candidate**. Photos on any scoresheet can also be tapped to enlarge.
+- **Rubric panel:** every scoresheet has a collapsible **Rubric** panel on the side (criteria, attire/basis, weight, 0–10 scoring guide). It remembers open/closed per device; on phones it slides over from the right. Edit the wording in `src/lib/config.ts` (`SCORING_GUIDE`, and each criterion's `hint`).
+
+**Candidate numbers** are unique per category, so Mr. 1 and Ms. 1 can both exist (numbers are shown as "Mr. 1" / "Ms. 1" wherever both categories appear together). Existing installs: re-run `supabase/schema.sql` to relax the old global-unique rule.

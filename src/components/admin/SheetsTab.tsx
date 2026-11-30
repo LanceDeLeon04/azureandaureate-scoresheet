@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { adminReopen } from '../../lib/api'
-import { ROUNDS, SEGMENTS, SEGMENT_ORDER, type SegmentId } from '../../lib/config'
+import { ROUNDS, SEGMENTS, SEGMENT_ORDER, type SegmentId, candNo } from '../../lib/config'
 import { fmt, getCriterion, judgeSegmentScore, roundScope } from '../../lib/scoring'
 import type { AdminCtx } from '../adminTypes'
 import { Empty, Pill, Tabs } from '../ui'
@@ -86,7 +86,7 @@ export default function SheetsTab({ ctx }: { ctx: AdminCtx }) {
               <tbody>
                 {scope.map((c) => (
                   <tr key={c.id}>
-                    <td>{c.number}</td>
+                    <td>{candNo(c)}</td>
                     <td>
                       {c.name} <span className="muted tiny">{c.gender === 'Mr' ? 'Mr.' : 'Ms.'}</span>
                     </td>

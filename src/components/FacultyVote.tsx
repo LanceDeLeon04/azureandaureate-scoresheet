@@ -66,7 +66,7 @@ function Summary({ label, c, photo }: { label: string; c?: Cand; photo?: string 
       <Avatar src={photo} name={c?.name ?? '—'} shape="portrait" size={52} />
       <div>
         <span className="fv-sum-label">{label}</span>
-        <strong>{c ? `No. ${c.number} · ${c.name}` : 'Not selected'}</strong>
+        <strong>{c ? `${c.gender === 'Mr' ? 'Mr.' : 'Ms.'} ${c.number} · ${c.name}` : 'Not selected'}</strong>
       </div>
     </div>
   )

@@ -4,7 +4,7 @@ import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, us
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { adminReorderCandidates, adminSetSegmentOrder, adminDeleteCandidate, adminSaveCandidate, adminSetPhoto } from '../../lib/api'
-import { ADVANCE_PER_CATEGORY, GENDER_LABEL, SEGMENTS, SEGMENT_ORDER, type Gender, type SegmentId } from '../../lib/config'
+import { ADVANCE_PER_CATEGORY, SEGMENTS, SEGMENT_ORDER, type Gender, type SegmentId } from '../../lib/config'
 import { applyOrder } from '../../lib/order'
 import type { Candidate } from '../../lib/types'
 import type { AdminCtx } from '../adminTypes'
@@ -113,26 +113,20 @@ export default function CandidatesTab({ ctx }: { ctx: AdminCtx }) {
   useEffect(() => setList(viewList), [sig, cands, view]) // eslint-disable-line react-hooks/exhaustive-deps
   const custom = (v: 'default' | SegmentId) => v !== 'default' && !locked(v) && (orders[v]?.length ?? 0) > 0
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
-  const groups: Gender[] = ['Mr', 'Ms']
 
-  // The sequence is kept per category: Mr. and Ms. each have their own running order, saved as Mr. ids then Ms. ids.
+  // One running order for the whole field: Mr. and Ms. can be mixed or alternated freely.
   async function persist(next: Candidate[]) {
-    const full = groups.flatMap((g) => next.filter((c) => c.gender === g))
-    setList(full)
-    const ids = full.map((c) => c.id)
+    setList(next)
+    const ids = next.map((c) => c.id)
     await run(() => (view === 'default' ? adminReorderCandidates(token, ids) : adminSetSegmentOrder(token, view, ids)))
   }
-  function onDragEnd(g: Gender) {
-    return (e: DragEndEvent) => {
-      const { active, over } = e
-      if (!over || active.id === over.id) return
-      const sub = list.filter((c) => c.gender === g)
-      const from = sub.findIndex((c) => c.id === active.id)
-      const to = sub.findIndex((c) => c.id === over.id)
-      if (from < 0 || to < 0) return
-      const moved = arrayMove(sub, from, to)
-      void persist(groups.flatMap((x) => (x === g ? moved : list.filter((c) => c.gender === x))))
-    }
+  function onDragEnd(e: DragEndEvent) {
+    const { active, over } = e
+    if (!over || active.id === over.id) return
+    const from = list.findIndex((c) => c.id === active.id)
+    const to = list.findIndex((c) => c.id === over.id)
+    if (from < 0 || to < 0) return
+    void persist(arrayMove(list, from, to))
   }
   const byNumber = () => [...list].sort((a, b) => a.gender.localeCompare(b.gender) || a.number - b.number)
   const useDefault = () => run(() => adminSetSegmentOrder(token, view, []))
@@ -253,12 +247,12 @@ export default function CandidatesTab({ ctx }: { ctx: AdminCtx }) {
             </div>
             <p className="muted tiny">
               {view === 'default'
-                ? 'The default sequence is used by every part that has no custom order. Mr. and Ms. are sequenced separately. Drag the ⋮⋮ handle to reorder. It does not change candidate numbers.'
+                ? 'The default sequence is used by every part that has no custom order. Mr. and Ms. can be mixed or alternated in any order. Drag the ⋮⋮ handle to reorder. It does not change candidate numbers.'
                 : locked(view)
                   ? `${SEGMENTS[view].label} has no sequence yet. It is set only for the Top ${ADVANCE_PER_CATEGORY} Mr. and Top ${ADVANCE_PER_CATEGORY} Ms. — advance the finalists in Round 1 first.`
                   : custom(view)
-                    ? `${SEGMENTS[view].label} has its own order for each category. Judges see candidates in this sequence for this part only.${isR2(view) ? ' Only the Top 3 per category are listed here.' : ''}`
-                    : `${SEGMENTS[view].label} follows the default order. Drag any row to give this part its own sequence.${isR2(view) ? ' Only the Top 3 per category are listed here.' : ''}`}
+                    ? `${SEGMENTS[view].label} has its own order (Mr. and Ms. can be mixed). Judges see candidates in this sequence for this part only.${isR2(view) ? ' Only the Top 3 Mr. and Top 3 Ms. are listed here.' : ''}`
+                    : `${SEGMENTS[view].label} follows the default order. Drag any row to give this part its own sequence.${isR2(view) ? ' Only the Top 3 Mr. and Top 3 Ms. are listed here.' : ''}`}
             </p>
           </>
         )}
@@ -277,27 +271,20 @@ export default function CandidatesTab({ ctx }: { ctx: AdminCtx }) {
             </table>
           </div>
         ) : (
-          groups.map((g) => {
-            const sub = list.filter((c) => c.gender === g)
-            if (!sub.length) return null
-            return (
-              <div key={g} className="table-wrap">
-                <h4 className="seq-group">{GENDER_LABEL[g]} ({sub.length})</h4>
-                <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd(g)}>
-                  <table>
-                    {HEAD}
-                    <SortableContext items={sub.map((c) => c.id)} strategy={verticalListSortingStrategy}>
-                      <tbody>
-                        {sub.map((c, i) => (
-                          <Row key={c.id} c={c} pos={i + 1} photo={photos.candidates[c.id]} onEdit={() => edit(c)} onDelete={() => void confirmDelete(c)} />
-                        ))}
-                      </tbody>
-                    </SortableContext>
-                  </table>
-                </DndContext>
-              </div>
-            )
-          })
+          <div className="table-wrap">
+            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+              <table>
+                {HEAD}
+                <SortableContext items={list.map((c) => c.id)} strategy={verticalListSortingStrategy}>
+                  <tbody>
+                    {list.map((c, i) => (
+                      <Row key={c.id} c={c} pos={i + 1} photo={photos.candidates[c.id]} onEdit={() => edit(c)} onDelete={() => void confirmDelete(c)} />
+                    ))}
+                  </tbody>
+                </SortableContext>
+              </table>
+            </DndContext>
+          </div>
         )}
       </section>
     </div>

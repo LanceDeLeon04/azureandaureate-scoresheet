@@ -235,8 +235,8 @@ export default function JudgeApp({ session, onSignOut }: { session: Session; onS
     }
   })
 
-  const groups: Gender[] = ['Mr', 'Ms']
-  const ordered = groups.flatMap((g) => scope.filter((c) => c.gender === g))
+  // exactly the admin's running order for this part (Mr. and Ms. may be mixed / alternating)
+  const ordered = scope
   const sheetIdx = openId ? ordered.findIndex((c) => c.id === openId) : -1
   const sheetCand = sheetIdx >= 0 ? ordered[sheetIdx] : null
   const prevCand = sheetIdx > 0 ? ordered[sheetIdx - 1] : null
@@ -352,12 +352,10 @@ export default function JudgeApp({ session, onSignOut }: { session: Session; onS
         ) : scope.length === 0 ? (
           <Empty>{round === 'round2' ? 'The Top 3 have not been determined yet. Q&A and Posture appear here, in the admin’s sequence, once the finalists are announced.' : 'No candidates have been added yet.'}</Empty>
         ) : (
-          groups.map((g) => {
-            const list = scope.filter((c) => c.gender === g)
-            if (!list.length) return null
+          (() => {
+            const list = scope
             return (
-              <section key={g} className="group">
-                <h3 className="group-title">{GENDER_LABEL[g]}</h3>
+              <section className="group">
                 {isGallery ? (
                   <div className="gallery">
                     {list.map((c) => {
@@ -370,7 +368,7 @@ export default function JudgeApp({ session, onSignOut }: { session: Session; onS
                             <span className="zoom-badge" aria-hidden>⤢ Enlarge</span>
                           </button>
                           <div className="gal-name">{c.name}</div>
-                          <div className="roster-sub">{[c.program, c.year_level].filter(Boolean).join(' · ') || 'SCS'}</div>
+                          <div className="roster-sub">{[c.gender === 'Mr' ? 'Mr. SCS' : 'Ms. SCS', c.program, c.year_level].filter(Boolean).join(' · ') || 'SCS'}</div>
                           <button className="btn sm gal-score" onClick={() => setOpenId(c.id)}>
                             {v !== undefined ? `Scored · ${fmt(v * 10, 1)}/100` : 'Score'}
                           </button>
@@ -393,7 +391,7 @@ export default function JudgeApp({ session, onSignOut }: { session: Session; onS
                         </span>
                         <span className="roster-meta">
                           <span className="roster-name">{c.name}</span>
-                          <span className="roster-sub">{[c.program, c.year_level].filter(Boolean).join(' · ') || 'SCS'}</span>
+                          <span className="roster-sub">{[c.gender === 'Mr' ? 'Mr. SCS' : 'Ms. SCS', c.program, c.year_level].filter(Boolean).join(' · ') || 'SCS'}</span>
                           <span className="roster-prog">
                             <span className="roster-track">
                               <span style={{ width: `${(have / vals.length) * 100}%` }} />
@@ -413,7 +411,7 @@ export default function JudgeApp({ session, onSignOut }: { session: Session; onS
                 )}
               </section>
             )
-          })
+          })()
         )}
 
         {!sheetCand && scope.length > 0 && (
